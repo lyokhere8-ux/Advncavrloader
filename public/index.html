@@ -4,118 +4,327 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEVI SŌKYOKU</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --bg:#05070c; --surface:#0c111d; --surface-2:#12192b; --line:#1f2a44;
-      --cyan:#22d3ee; --violet:#a855f7; --text:#eef6ff; --dim:#8fa2c4;
-      --ok:#34d399; --err:#fb7185;
+      --bg: #04070d;
+      --card: rgba(10, 16, 28, 0.86);
+      --card-2: rgba(16, 25, 43, 0.92);
+      --line: rgba(56, 189, 248, 0.22);
+      --primary: #38bdf8;
+      --accent: #f59e0b;
+      --aura: #818cf8;
+      --text: #f0f9ff;
+      --muted: #8ca3c4;
+      --ok: #34d399;
+      --err: #fb7185;
     }
-    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-    body{background:radial-gradient(ellipse 80% 45% at 50% -10%,rgba(34,211,238,0.16),transparent 65%),radial-gradient(circle at 88% 20%,rgba(168,85,247,0.14),transparent 45%),var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;min-height:100vh;overflow-x:hidden;}
 
-    /* Ambient BG: Normal subtle vs Premium Aizen video + aura */
-    .bg-layer{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
-    .aizen-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;filter:contrast(1.18) saturate(1.2) brightness(0.45);display:none;transition:opacity 0.5s ease;}
-    body.premium-active .aizen-video.ready{display:block;opacity:0.42;}
-    .aizen-aura{position:absolute;inset:-25%;opacity:0;background:radial-gradient(circle at 50% 35%,rgba(34,211,238,0.22),transparent 52%),conic-gradient(from 0deg,rgba(168,85,247,0.22),rgba(34,211,238,0.24),transparent,rgba(168,85,247,0.22));animation:auraSpin 20s linear infinite;transition:opacity 0.5s ease;}
-    body.premium-active .aizen-aura{opacity:1;}
-    @keyframes auraSpin{to{transform:rotate(360deg);}}
+    body.premium-mode {
+      --bg: #05040d;
+      --card: rgba(14, 11, 28, 0.84);
+      --card-2: rgba(24, 18, 46, 0.9);
+      --line: rgba(245, 158, 11, 0.34);
+      --primary: #fbbf24;
+      --accent: #38bdf8;
+      --aura: #a855f7;
+    }
 
-    .toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-150%);z-index:120;padding:10px 18px;border-radius:999px;background:rgba(12,17,29,0.95);border:1px solid rgba(34,211,238,0.55);color:var(--cyan);font-size:0.76rem;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;opacity:0;transition:0.25s;}
-    .toast.show{transform:translate(-50%,0);opacity:1;}
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
-    /* Strict Modal Gate for PREMIUM ACCESS */
-    .modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(3,5,10,0.82);backdrop-filter:blur(10px);display:none;place-items:center;padding:20px;}
-    .modal-backdrop.open{display:grid;}
-    .modal-card{width:100%;max-width:400px;background:linear-gradient(180deg,#11182b,#080c16);border:1px solid rgba(168,85,247,0.55);border-radius:22px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,0.85),0 0 40px rgba(34,211,238,0.18);}
+    body {
+      background:
+        radial-gradient(ellipse 85% 48% at 50% -10%, rgba(56, 189, 248, 0.18), transparent 68%),
+        radial-gradient(circle at 90% 18%, rgba(245, 158, 11, 0.10), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.5s ease;
+    }
 
-    .gate{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:24px;}
-    .gate-card{width:100%;max-width:410px;background:linear-gradient(180deg,#0f1626,#070a12);border:1px solid var(--line);border-top:2px solid var(--cyan);border-radius:24px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,0.75);}
-    .brand-grad{font-weight:900;letter-spacing:0.18em;background:linear-gradient(90deg,var(--cyan),#a5f3fc,var(--violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
-    .gate-title{text-align:center;font-size:1.35rem;margin-bottom:6px;}
-    .gate-sub{text-align:center;font-size:0.72rem;color:var(--dim);letter-spacing:0.16em;text-transform:uppercase;margin-bottom:20px;}
+    /* Ambient layers (Normal + Aizen Premium) */
+    .bg-stage { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .aizen-video {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+      opacity: 0; filter: contrast(1.2) saturate(1.25) brightness(0.42);
+      transition: opacity 0.6s ease; display: none;
+    }
+    body.premium-mode .aizen-video.ready { display: block; opacity: 0.42; }
 
-    .field{margin-bottom:12px;}
-    .field label{display:block;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--dim);margin-bottom:6px;}
-    input,select,textarea{width:100%;background:#060911;border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:0.9rem;outline:none;}
-    input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,0.14);}
-    textarea{min-height:74px;resize:vertical;}
+    .hogyoku-halo {
+      position: absolute; left: 50%; top: 50%; width: 680px; height: 680px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.08) 45%, transparent 72%);
+      filter: blur(18px); animation: haloPulse 6s ease-in-out infinite;
+    }
+    body.premium-mode .hogyoku-halo {
+      width: 860px; height: 860px;
+      background:
+        conic-gradient(from 0deg, rgba(245, 158, 11, 0.24), rgba(168, 85, 247, 0.26), rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.24));
+      animation: haloSpin 14s linear infinite;
+    }
+    @keyframes haloPulse { 0%,100% { transform: translate(-50%,-50%) scale(0.92); opacity: 0.65; } 50% { transform: translate(-50%,-50%) scale(1.08); opacity: 1; } }
+    @keyframes haloSpin { to { transform: translate(-50%,-50%) rotate(360deg); } }
 
-    .shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:18px 16px 52px;}
-    .topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;background:rgba(12,17,29,0.88);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:18px;}
-    .metrics{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
-    .chip{padding:6px 12px;border-radius:999px;font-size:0.74rem;font-weight:700;background:var(--surface-2);border:1px solid var(--line);}
-    .chip.ok{color:var(--ok);border-color:rgba(52,211,153,0.45);}
-    .chip.err{color:var(--err);border-color:rgba(251,113,133,0.45);}
-    .chip.pro{color:var(--cyan);border-color:rgba(34,211,238,0.55);}
+    .chakra-ring {
+      position: fixed; right: -120px; bottom: -120px; width: 340px; height: 340px;
+      border-radius: 50%; border: 1px dashed rgba(56, 189, 248, 0.28);
+      pointer-events: none; z-index: 0; animation: spinSlow 24s linear infinite;
+    }
+    .chakra-ring::after {
+      content: ''; position: absolute; inset: 28px; border-radius: 50%;
+      border: 1px solid rgba(245, 158, 11, 0.25);
+    }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
 
-    .tabs{display:flex;gap:8px;margin:14px 0;padding:6px;background:rgba(12,17,29,0.88);border:1px solid var(--line);border-radius:999px;width:fit-content;}
-    .tab-btn{background:transparent;color:var(--dim);border:none;border-radius:999px;padding:10px 18px;font-size:0.78rem;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;cursor:pointer;}
-    .tab-btn.active{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#05070c;}
+    .spark {
+      position: absolute; bottom: -12px; width: 4px; height: 4px; border-radius: 50%;
+      background: var(--primary); box-shadow: 0 0 12px var(--primary), 0 0 22px var(--accent);
+      opacity: 0; animation: rise var(--d, 9s) linear var(--delay, 0s) infinite;
+    }
+    @keyframes rise {
+      0% { transform: translate3d(0,0,0) scale(0.5); opacity: 0; }
+      15% { opacity: 0.9; }
+      85% { opacity: 0.45; }
+      100% { transform: translate3d(var(--x, 26px), -106vh, 0) scale(1.3); opacity: 0; }
+    }
 
-    .pane{display:none;}
-    .pane.active{display:block;animation:fadeUp 0.25s ease;}
-    @keyframes fadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+    /* Tap feedback on every surface */
+    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; overflow: hidden; }
+    .tap-ripple {
+      position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+      border: 2px solid var(--primary); box-shadow: 0 0 18px var(--accent);
+      animation: rippleOut 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes rippleOut { 0% { transform: scale(0.2); opacity: 0.95; } 100% { transform: scale(3.6); opacity: 0; } }
 
-    .card{background:rgba(12,17,29,0.9);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;}
-    body.premium-active .card{border-color:rgba(34,211,238,0.38);box-shadow:0 0 28px rgba(168,85,247,0.14);}
-    .card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}
-    .card-title{font-size:0.82rem;font-weight:800;letter-spacing:0.15em;text-transform:uppercase;color:var(--cyan);}
-    .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;}
-    .kpi-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
-    .kpi{background:#060911;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;}
-    .kpi-v{font-size:1.35rem;font-weight:900;color:var(--cyan);}
-    .kpi-l{font-size:0.7rem;color:var(--dim);text-transform:uppercase;margin-top:4px;}
+    /* Bleach Bankai / Slash transition when tapping Zanpakuto */
+    .bankai-slash {
+      position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.24), rgba(4, 7, 13, 0.95) 70%);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .bankai-slash.active { opacity: 1; pointer-events: all; }
+    .blade-line {
+      position: absolute; left: -25%; right: -25%; height: 3px;
+      background: linear-gradient(90deg, transparent, var(--primary), #fff, var(--accent), transparent);
+      box-shadow: 0 0 28px var(--accent), 0 0 60px var(--primary);
+      animation: slashSweep 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes slashSweep {
+      0% { transform: scaleX(0.05) rotate(-14deg); opacity: 0; }
+      35% { transform: scaleX(1.15) rotate(-2deg); opacity: 1; }
+      100% { transform: scaleX(1.5) rotate(0deg); opacity: 0; }
+    }
+    .bankai-label {
+      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.28em;
+      font-size: clamp(1.3rem, 4.5vw, 2.2rem);
+      background: linear-gradient(90deg, #fff, var(--primary), var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      animation: titleGlow 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes titleGlow { from { filter: drop-shadow(0 0 6px var(--primary)); } to { filter: drop-shadow(0 0 24px var(--accent)); } }
 
-    .switch{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#060911;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;}
-    .inline{display:grid;grid-template-columns:1fr auto;gap:8px;}
-    .btn{border:none;border-radius:12px;padding:10px 16px;font-size:0.76rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}
-    .btn-primary{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#05070c;}
-    .btn-ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--line);}
-    .btn-go{background:#064e3b;color:#6ee7b7;}
-    .btn-stop{background:#4c0519;color:#fda4af;}
-    .bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
+    /* Toast */
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -160%); z-index: 140;
+      padding: 10px 20px; border-radius: 999px; background: var(--card-2);
+      border: 1px solid var(--primary); color: var(--text); font-size: 0.76rem; font-weight: 700;
+      letter-spacing: 0.14em; text-transform: uppercase; opacity: 0; transition: 0.28s;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
 
-    .preview{margin-top:12px;padding:14px;border-radius:12px;background:#060911;border-left:3px solid var(--cyan);font-family:ui-monospace,monospace;font-size:0.82rem;white-space:pre-line;color:#cffafe;}
-    .pair-box{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--violet);background:rgba(168,85,247,0.14);text-align:center;font-family:ui-monospace,monospace;font-size:1.1rem;font-weight:900;color:#e9d5ff;display:none;}
-    .pair-box.show{display:block;}
-    .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
-    .roster-item{background:#060911;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;}
-    .roster-item.sel{border-color:var(--cyan);}
-    .console{background:#04060b;border:1px solid var(--line);border-radius:14px;padding:12px;height:240px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:0.8rem;}
-    .err{color:var(--err);font-size:0.82rem;margin-top:8px;}
-    .hidden{display:none;}
+    /* Typography animation */
+    .brand-font {
+      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.18em;
+      background: linear-gradient(90deg, var(--primary), #fff, var(--accent), var(--primary));
+      background-size: 220% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      animation: textShift 5s linear infinite;
+    }
+    @keyframes textShift { to { background-position: 220% center; } }
+
+    /* Auth Gate */
+    .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .gate-card {
+      width: 100%; max-width: 420px; background: var(--card); backdrop-filter: blur(14px);
+      border: 1px solid var(--line); border-top: 2px solid var(--primary); border-radius: 26px;
+      padding: 30px 26px; box-shadow: 0 28px 80px rgba(0,0,0,0.75);
+    }
+
+    .shell { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 20px 16px 64px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+      padding: 16px 20px; background: var(--card); backdrop-filter: blur(14px);
+      border: 1px solid var(--line); border-radius: 22px; margin-bottom: 18px;
+    }
+    .metrics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .chip { padding: 7px 13px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--card-2); border: 1px solid var(--line); }
+    .chip.ok { color: var(--ok); border-color: rgba(52,211,153,0.45); }
+    .chip.err { color: var(--err); border-color: rgba(251,113,133,0.45); }
+
+    /* Nav bar + Zanpakuto (Katana) Premium Trigger */
+    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 8px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: none; border-radius: 999px;
+      padding: 10px 20px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+    }
+    .tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #04070d; }
+
+    .zanpakuto-btn {
+      display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(16,25,43,0.95), rgba(34,21,58,0.95));
+      border: 1px solid var(--accent); color: var(--text); font-family: 'Cinzel', serif; font-weight: 700;
+      font-size: 0.78rem; letter-spacing: 0.14em; cursor: pointer;
+      box-shadow: 0 0 24px rgba(245,158,11,0.22); transition: transform 0.18s, box-shadow 0.25s;
+    }
+    .zanpakuto-btn:hover { transform: translateY(-2px); box-shadow: 0 0 34px rgba(56,189,248,0.45); }
+    .zanpakuto-btn svg { width: 22px; height: 22px; }
+
+    /* Cards & Spacing */
+    .pane { display: none; }
+    .pane.active { display: block; animation: riseCard 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes riseCard { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--card); backdrop-filter: blur(14px); border: 1px solid var(--line);
+      border-radius: 22px; padding: 22px; margin-bottom: 18px;
+      transition: transform 0.2s, border-color 0.25s, box-shadow 0.25s;
+    }
+    .card:active { transform: scale(0.992); }
+    body.premium-mode .card { box-shadow: 0 0 36px rgba(168, 85, 247, 0.14), inset 0 0 24px rgba(245, 158, 11, 0.05); }
+
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .card-title { font-family: 'Cinzel', serif; font-size: 0.88rem; font-weight: 900; letter-spacing: 0.16em; color: var(--primary); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+    .kpi { background: rgba(4,7,13,0.75); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; }
+    .kpi-v { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+    .kpi-l { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 7px; }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: rgba(4,7,13,0.82); border: 1px solid var(--line); border-radius: 14px;
+      color: var(--text); padding: 11px 14px; font-size: 0.9rem; outline: none; transition: 0.2s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(56,189,248,0.16); }
+    textarea { min-height: 82px; resize: vertical; }
+
+    /* Dropzone for .txt file */
+    .dropzone {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; padding: 18px; border: 1.5px dashed var(--line); border-radius: 16px;
+      background: rgba(4,7,13,0.68); cursor: pointer; text-align: center; transition: 0.2s;
+    }
+    .dropzone:hover { border-color: var(--primary); box-shadow: 0 0 22px rgba(56,189,248,0.16); }
+    .dropzone input { display: none; }
+    .dropzone-name { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--accent); }
+
+    /* Custom Toggle Switch (NO blue browser checkbox) */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 15px; border-radius: 14px; background: rgba(4,7,13,0.72);
+      border: 1px solid var(--line); cursor: pointer; margin-bottom: 12px; user-select: none;
+    }
+    .toggle-row input { position: absolute; opacity: 0; pointer-events: none; }
+    .switch-pill {
+      position: relative; width: 48px; height: 26px; border-radius: 999px;
+      background: rgba(140,163,196,0.22); border: 1px solid var(--line); transition: 0.25s;
+    }
+    .switch-pill::after {
+      content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--muted); transition: 0.25s;
+    }
+    .toggle-row input:checked + .switch-pill {
+      background: linear-gradient(135deg, var(--primary), var(--accent)); border-color: transparent;
+      box-shadow: 0 0 16px rgba(56,189,248,0.45);
+    }
+    .toggle-row input:checked + .switch-pill::after { transform: translateX(22px); background: #04070d; }
+
+    .inline { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+    .btn {
+      border: none; border-radius: 14px; padding: 11px 18px; font-size: 0.78rem; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: transform 0.15s, filter 0.2s;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #04070d; }
+    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--line); }
+    .btn-go { background: linear-gradient(135deg, #059669, #34d399); color: #04070d; }
+    .btn-stop { background: rgba(251,113,133,0.16); color: var(--err); border: 1px solid rgba(251,113,133,0.4); }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .preview {
+      margin-top: 14px; padding: 16px; border-radius: 16px; background: rgba(4,7,13,0.88);
+      border-left: 3px solid var(--accent); font-family: 'JetBrains Mono', monospace;
+      font-size: 0.84rem; white-space: pre-line; color: var(--text);
+    }
+    .pair-box {
+      margin-top: 12px; padding: 13px; border-radius: 14px; border: 1px solid var(--accent);
+      background: rgba(245,158,11,0.12); text-align: center; font-family: 'JetBrains Mono', monospace;
+      font-size: 1.15rem; font-weight: 700; color: var(--accent); display: none;
+    }
+    .pair-box.show { display: block; }
+    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .roster-item {
+      background: rgba(4,7,13,0.78); border: 1px solid var(--line); border-radius: 14px;
+      padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+    }
+    .roster-item.sel { border-color: var(--accent); box-shadow: 0 0 16px rgba(245,158,11,0.22); }
+    .console {
+      background: rgba(4,7,13,0.9); border: 1px solid var(--line); border-radius: 16px;
+      padding: 14px; height: 240px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;
+    }
+
+    /* Premium Modal */
+    .modal { position: fixed; inset: 0; z-index: 130; background: rgba(3,5,10,0.84); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
+    .modal.open { display: grid; }
+    .modal-card { width: 100%; max-width: 400px; background: var(--card-2); border: 1px solid var(--accent); border-radius: 24px; padding: 26px; box-shadow: 0 24px 80px rgba(0,0,0,0.85); }
+    .err { color: var(--err); font-size: 0.82rem; margin-top: 8px; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="bg-layer" aria-hidden="true">
+  <div class="bg-stage" aria-hidden="true">
     <video id="aizenVideo" class="aizen-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
-    <div class="aizen-aura"></div>
+    <div class="hogyoku-halo"></div>
+    <div id="sparksBox"></div>
   </div>
+  <div class="chakra-ring" aria-hidden="true"></div>
+  <div id="tapLayer" class="tap-layer" aria-hidden="true"></div>
   <div id="toast" class="toast"></div>
 
-  <!-- Password Modal when clicking PREMIUM ACCESS while locked -->
-  <div id="premiumModal" class="modal-backdrop">
+  <!-- Bleach Slash Transition when tapping Zanpakuto -->
+  <div id="bankaiSlash" class="bankai-slash" aria-hidden="true">
+    <div class="blade-line"></div>
+    <div class="bankai-label">KYŌKA SUIGETSU</div>
+  </div>
+
+  <!-- Strict Premium Password Modal -->
+  <div id="premiumModal" class="modal">
     <div class="modal-card">
-      <div class="brand-grad" style="font-size:1.05rem;margin-bottom:6px;">PREMIUM ACCESS</div>
-      <div style="font-size:0.82rem;color:var(--dim);margin-bottom:14px;">Enter password to unlock Accounts Board, Tags, DM, Slide &amp; Audio.</div>
+      <div class="brand-font" style="font-size:1.1rem;margin-bottom:8px;">PREMIUM ACCESS</div>
       <div class="field"><input id="modalPremiumPass" type="password" placeholder="Password" /></div>
       <div class="bar">
-        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremiumFromModal()">Unlock</button>
-        <button class="btn btn-ghost" onclick="closePremiumModal()">Cancel</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremium()">Unlock</button>
+        <button class="btn btn-ghost" onclick="closePremiumModal()">Close</button>
       </div>
       <div id="modalPremiumErr" class="err"></div>
     </div>
   </div>
 
-  <!-- Login / Register -->
+  <!-- Auth Gate -->
   <section id="loginGate" class="gate">
     <div class="gate-card">
-      <div class="gate-title brand-grad">LEVI SŌKYOKU</div>
-      <div class="gate-sub">Shared Multi-User Panel</div>
-      <div class="field"><label>Username</label><input id="loginUser" placeholder="Enter username" /></div>
-      <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password" /></div>
+      <div class="brand-font" style="text-align:center;font-size:1.45rem;margin-bottom:8px;">LEVI SŌKYOKU</div>
+      <div class="field"><input id="loginUser" placeholder="Username" /></div>
+      <div class="field"><input id="loginPass" type="password" placeholder="Password" /></div>
       <div class="bar">
         <button id="authBtn" class="btn btn-primary" style="flex:1;" onclick="submitAuth()">Sign In</button>
         <button class="btn btn-ghost" onclick="toggleAuth()"><span id="authSwitchText">Register</span></button>
@@ -128,8 +337,8 @@
   <main id="mainShell" class="shell hidden">
     <header class="topbar">
       <div>
-        <div class="brand-grad" style="font-size:1.05rem;">LEVI SŌKYOKU</div>
-        <div id="activeLabel" style="font-size:0.75rem;color:var(--dim);">Not Connected</div>
+        <div class="brand-font" style="font-size:1.15rem;">LEVI SŌKYOKU</div>
+        <div id="activeLabel" style="font-size:0.76rem;color:var(--muted);">Offline</div>
       </div>
       <div class="metrics">
         <span id="tierChip" class="chip">Normal</span>
@@ -141,76 +350,101 @@
       </div>
     </header>
 
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">GC Matrix</button>
-      <button class="tab-btn" data-tab="premiumTab" onclick="handlePremiumTabClick()">🔒 PREMIUM ACCESS</button>
-    </nav>
+    <div class="nav-row">
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">GC Matrix</button>
+        <button class="tab-btn hidden" id="premiumNavBtn" data-tab="premiumTab" onclick="openPremiumTab()">Premium Suite</button>
+      </nav>
 
-    <!-- NORMAL PANEL: GC + Connect + Lines + Top/Bottom Name + Count -->
+      <!-- Zanpakuto / Katana Trigger (opens modal with Bleach animation) -->
+      <button class="zanpakuto-btn" id="zanpakutoBtn" onclick="triggerZanpakuto()">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M3 21L19 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M15 5L19 9" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M17 3L21 7" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span id="zanpakutoLabel">ZANPAKUTO • PREMIUM</span>
+      </button>
+    </div>
+
+    <!-- NORMAL PANEL -->
     <section id="normalTab" class="pane active">
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><span class="card-title">Quick Pair</span></div>
-          <div class="field"><label>WhatsApp Number</label><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
-          <button class="btn btn-primary" style="width:100%;" onclick="pairBot()">Get Pair Code</button>
+          <div class="card-head"><span class="card-title">Pair Session</span></div>
+          <div class="field"><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
+          <button class="btn btn-primary" style="width:100%;" onclick="pairBot()">Pair Code</button>
           <div id="pairBox" class="pair-box"></div>
         </div>
 
         <div class="card">
-          <div class="card-head"><span class="card-title">Lines &amp; Counter</span></div>
-          <div class="field"><label>Lines (.txt)</label><input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" /></div>
-          <label class="switch"><span>Counting</span><input type="checkbox" id="countEnabled" checked onchange="syncPreview()" /></label>
+          <div class="card-head"><span class="card-title">Script &amp; Counter</span></div>
           <div class="field">
-            <label>Count Style</label>
+            <label class="dropzone">
+              <span style="font-weight:700;">Drop or Tap to Select .txt</span>
+              <span id="fileNameLabel" class="dropzone-name">No file</span>
+              <input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" />
+            </label>
+          </div>
+          <label class="toggle-row">
+            <span>Counting</span>
+            <input type="checkbox" id="countEnabled" checked onchange="syncPreview()" />
+            <span class="switch-pill"></span>
+          </label>
+          <div class="field">
             <div class="inline">
               <input id="countStyle" value="(count)" oninput="syncPreview()" />
               <button class="btn btn-ghost" onclick="saveCount(false)">Save</button>
             </div>
           </div>
-          <button class="btn btn-ghost" style="width:100%;" onclick="saveCount(true)">Reset Count</button>
+          <button class="btn btn-ghost" style="width:100%;" onclick="saveCount(true)">Reset</button>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">GC Matrix (Auto Fetched)</span>
+          <span class="card-title">GC Matrix</span>
           <span id="gcChip" class="chip">IDLE</span>
         </div>
         <div class="field">
-          <label>Select Connected Group</label>
           <div class="inline">
-            <select id="gcGroupSelect"><option value="">Connect number to load groups...</option></select>
+            <select id="gcGroupSelect"><option value="">Groups</option></select>
             <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
           </div>
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>Top Name (Only if enabled &amp; filled)</label>
-            <label class="switch"><span>Enable Top Name</span><input type="checkbox" id="gcTopOn" onchange="syncPreview()" /></label>
-            <input id="gcTopName" placeholder="Optional top name" oninput="syncPreview()" />
+            <label class="toggle-row">
+              <span>Top Name</span>
+              <input type="checkbox" id="gcTopOn" onchange="syncPreview()" />
+              <span class="switch-pill"></span>
+            </label>
+            <input id="gcTopName" placeholder="Top name" oninput="syncPreview()" />
           </div>
           <div class="field">
-            <label>Bottom Name (Only if enabled &amp; filled)</label>
-            <label class="switch"><span>Enable Bottom Name</span><input type="checkbox" id="gcBottomOn" onchange="syncPreview()" /></label>
-            <input id="gcBottomName" placeholder="Optional bottom name" oninput="syncPreview()" />
+            <label class="toggle-row">
+              <span>Bottom Name</span>
+              <input type="checkbox" id="gcBottomOn" onchange="syncPreview()" />
+              <span class="switch-pill"></span>
+            </label>
+            <input id="gcBottomName" placeholder="Bottom name" oninput="syncPreview()" />
           </div>
         </div>
         <div class="field">
-          <label>Delay (seconds or ms)</label>
           <div class="inline">
             <input id="gcDelay" type="number" value="5" min="1" />
-            <button class="btn btn-ghost" onclick="updateGcDelay()">Apply</button>
+            <button class="btn btn-ghost" onclick="updateGcDelay()">Delay</button>
           </div>
         </div>
         <div id="gcPreview" class="preview"></div>
         <div class="bar">
-          <button class="btn btn-go" style="flex:1;" onclick="startGc(false)">Engage GC</button>
-          <button class="btn btn-stop" onclick="stopGc()">Halt GC</button>
+          <button class="btn btn-go" style="flex:1;" onclick="startGc(false)">Engage</button>
+          <button class="btn btn-stop" onclick="stopGc()">Halt</button>
         </div>
       </div>
     </section>
 
-    <!-- PREMIUM ACCESS PANEL (only opened after unlock) -->
+    <!-- PREMIUM SUITE (strictly unlocked after password) -->
     <section id="premiumTab" class="pane">
       <div class="card">
         <div class="card-head"><span class="card-title">Accounts Board</span></div>
@@ -220,17 +454,17 @@
           <div class="kpi"><div id="pTot" class="kpi-v">0</div><div class="kpi-l">Total</div></div>
         </div>
         <div id="roster" class="roster"></div>
-        <div class="bar"><button class="btn btn-stop" onclick="logoutSelected()">Unlink Selected</button></div>
+        <div class="bar"><button class="btn btn-stop" onclick="logoutSelected()">Unlink</button></div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><span class="card-title">GC Tags</span></div>
-          <div class="field"><textarea id="gcTags" placeholder="91xxxxxxxxxx, 91yyyyyyyyyy"></textarea></div>
-          <button class="btn btn-go" onclick="startGc(true)">Engage GC With Tags</button>
+          <div class="card-head"><span class="card-title">Tags</span></div>
+          <div class="field"><textarea id="gcTags" placeholder="91xxxxxxxxxx"></textarea></div>
+          <button class="btn btn-go" onclick="startGc(true)">Engage With Tags</button>
         </div>
         <div class="card">
-          <div class="card-head"><span class="card-title">Direct Feed (DM)</span></div>
+          <div class="card-head"><span class="card-title">Direct Feed</span></div>
           <div class="field"><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
           <div class="field"><input id="dmDelay" type="number" value="5" min="1" /></div>
           <div class="bar">
@@ -243,13 +477,18 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><span class="card-title">Slide / Swipe</span></div>
-          <div class="field"><input id="slideTarget" placeholder="120363...@g.us or 91xxxxxxxxxx" /></div>
+          <div class="field"><input id="slideTarget" placeholder="JID or number" /></div>
           <div class="field"><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
-          <button class="btn btn-primary" onclick="sendSlide()">Trigger Slide</button>
+          <button class="btn btn-primary" onclick="sendSlide()">Slide</button>
         </div>
         <div class="card">
-          <div class="card-head"><span class="card-title">Gana / Audio Player</span></div>
-          <div class="field"><input type="file" accept="audio/*" onchange="loadAudioFile(event)" /></div>
+          <div class="card-head"><span class="card-title">Audio</span></div>
+          <div class="field">
+            <label class="dropzone">
+              <span>Select Track</span>
+              <input type="file" accept="audio/*" onchange="loadAudioFile(event)" />
+            </label>
+          </div>
           <div class="field">
             <div class="inline">
               <input id="audioUrl" placeholder="https://.../track.mp3" />
@@ -278,6 +517,28 @@
     let selectedPhone = '';
     let currentCount = 0;
 
+    (function spawnSparks() {
+      const box = document.getElementById('sparksBox');
+      for (let i = 0; i < 16; i++) {
+        const s = document.createElement('span');
+        s.className = 'spark';
+        s.style.left = `${(i * 6.4) % 100}%`;
+        s.style.setProperty('--d', `${7 + (i % 5) * 1.8}s`);
+        s.style.setProperty('--delay', `${(i % 6) * -1.4}s`);
+        s.style.setProperty('--x', `${(i % 2 ? 1 : -1) * 28}px`);
+        box.appendChild(s);
+      }
+    })();
+
+    document.addEventListener('pointerdown', (e) => {
+      const r = document.createElement('span');
+      r.className = 'tap-ripple';
+      r.style.left = `${e.clientX}px`;
+      r.style.top = `${e.clientY}px`;
+      document.getElementById('tapLayer').appendChild(r);
+      setTimeout(() => r.remove(), 580);
+    });
+
     const aizenVideo = document.getElementById('aizenVideo');
     aizenVideo.addEventListener('canplay', () => aizenVideo.classList.add('ready'));
 
@@ -289,9 +550,75 @@
       toast._t = setTimeout(() => el.classList.remove('show'), 1800);
     }
 
+    function triggerZanpakuto() {
+      const slash = document.getElementById('bankaiSlash');
+      slash.classList.remove('active');
+      void slash.offsetWidth;
+      slash.classList.add('active');
+      setTimeout(() => {
+        slash.classList.remove('active');
+        if (isPremium) {
+          openPremiumTab();
+        } else {
+          document.getElementById('modalPremiumErr').textContent = '';
+          document.getElementById('modalPremiumPass').value = '';
+          document.getElementById('premiumModal').classList.add('open');
+        }
+      }, 640);
+    }
+
+    function closePremiumModal() {
+      document.getElementById('premiumModal').classList.remove('open');
+    }
+
+    function setPremiumUI(flag) {
+      isPremium = Boolean(flag);
+      document.body.classList.toggle('premium-mode', isPremium);
+      document.getElementById('premiumNavBtn').classList.toggle('hidden', !isPremium);
+      document.getElementById('zanpakutoLabel').textContent = isPremium ? 'AIZEN AURA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
+      const tier = document.getElementById('tierChip');
+      tier.textContent = isPremium ? 'PREMIUM' : 'Normal';
+      tier.className = `chip ${isPremium ? 'ok' : ''}`;
+      if (!isPremium) {
+        aizenVideo.pause();
+        openNormalTab();
+      }
+    }
+
+    async function unlockPremium() {
+      const key = document.getElementById('modalPremiumPass').value.trim();
+      const res = await fetch('/api/premium/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ key })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        document.getElementById('modalPremiumErr').textContent = data.error || 'Denied';
+        return;
+      }
+      closePremiumModal();
+      setPremiumUI(true);
+      openPremiumTab();
+      toast('KYŌKA SUIGETSU UNLOCKED');
+    }
+
+    function openNormalTab() {
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'normalTab'));
+      document.getElementById('normalTab').classList.add('active');
+    }
+
+    function openPremiumTab() {
+      if (!isPremium) return triggerZanpakuto();
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'premiumTab'));
+      document.getElementById('premiumTab').classList.add('active');
+    }
+
     function toggleAuth() {
       authMode = authMode === 'login' ? 'register' : 'login';
-      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Sign In' : 'Register';
       document.getElementById('authSwitchText').textContent = authMode === 'login' ? 'Register' : 'Sign In';
     }
 
@@ -305,7 +632,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        document.getElementById('loginErr').textContent = data.error || 'Auth failed';
+        document.getElementById('loginErr').textContent = data.error || 'Failed';
         return;
       }
       authToken = data.token;
@@ -319,64 +646,9 @@
       authToken = '';
       localStorage.removeItem('levi_token');
       setPremiumUI(false);
-      openNormalTab();
       if (socket) socket.disconnect();
       document.getElementById('mainShell').classList.add('hidden');
       document.getElementById('loginGate').classList.remove('hidden');
-    }
-
-    function setPremiumUI(flag) {
-      isPremium = Boolean(flag);
-      document.body.classList.toggle('premium-active', isPremium);
-      const tabBtn = document.querySelector('[data-tab="premiumTab"]');
-      tabBtn.textContent = isPremium ? '✦ PREMIUM ACCESS' : '🔒 PREMIUM ACCESS';
-      const tier = document.getElementById('tierChip');
-      tier.textContent = isPremium ? 'PREMIUM' : 'Normal';
-      tier.className = `chip ${isPremium ? 'pro' : ''}`;
-      if (!isPremium) {
-        aizenVideo.pause();
-        if (document.getElementById('premiumTab').classList.contains('active')) openNormalTab();
-      }
-    }
-
-    function handlePremiumTabClick() {
-      if (!isPremium) {
-        document.getElementById('modalPremiumErr').textContent = '';
-        document.getElementById('modalPremiumPass').value = '';
-        document.getElementById('premiumModal').classList.add('open');
-        return;
-      }
-      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'premiumTab'));
-      document.getElementById('premiumTab').classList.add('active');
-    }
-
-    function closePremiumModal() {
-      document.getElementById('premiumModal').classList.remove('open');
-    }
-
-    async function unlockPremiumFromModal() {
-      const key = document.getElementById('modalPremiumPass').value.trim();
-      const res = await fetch('/api/premium/unlock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({ key })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        document.getElementById('modalPremiumErr').textContent = data.error || 'Wrong password';
-        return;
-      }
-      closePremiumModal();
-      setPremiumUI(true);
-      handlePremiumTabClick();
-      toast('PREMIUM ACCESS UNLOCKED');
-    }
-
-    function openNormalTab() {
-      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'normalTab'));
-      document.getElementById('normalTab').classList.add('active');
     }
 
     function fmtCount(style, n) {
@@ -391,10 +663,9 @@
       const bottom = document.getElementById('gcBottomName').value.trim();
       const countOn = document.getElementById('countEnabled').checked;
       const style = document.getElementById('countStyle').value;
-
       const blocks = [];
       if (topOn && top) blocks.push(top);
-      blocks.push('[line]');
+      blocks.push('...');
       if (bottomOn && bottom) blocks.push(bottom);
       let out = blocks.join('\n');
       if (countOn) out += `\n\n${fmtCount(style, currentCount + 1)}`;
@@ -404,7 +675,7 @@
     function renderGroups(selJid = '') {
       const sel = document.getElementById('gcGroupSelect');
       if (!latestGroups.length) {
-        sel.innerHTML = '<option value="">Connect number to load groups...</option>';
+        sel.innerHTML = '<option value="">Groups</option>';
         return;
       }
       sel.innerHTML = latestGroups.map(g =>
@@ -421,10 +692,9 @@
       document.getElementById('pOn').textContent = String(on);
       document.getElementById('pOff').textContent = String(off);
       document.getElementById('pTot').textContent = String(tot);
-
       const box = document.getElementById('roster');
       if (!tot) {
-        box.innerHTML = '<div class="roster-item"><span>No accounts</span><span class="chip err">OFF</span></div>';
+        box.innerHTML = '<div class="roster-item"><span>—</span><span class="chip err">OFF</span></div>';
         return;
       }
       if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
@@ -468,7 +738,7 @@
       socket.on('status_update', (s) => {
         latestAccounts = Array.isArray(s.accounts) ? s.accounts : [];
         currentCount = Number(s.msgCounter || 0);
-        document.getElementById('activeLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Not Connected';
+        document.getElementById('activeLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Offline';
         document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`;
         document.getElementById('countChip').textContent = `Count ${currentCount}`;
         const gcChip = document.getElementById('gcChip');
@@ -488,6 +758,7 @@
     function uploadLines() {
       const f = document.getElementById('txtFile').files[0];
       if (!f) return;
+      document.getElementById('fileNameLabel').textContent = f.name;
       const r = new FileReader();
       r.onload = (e) => {
         cachedLines = String(e.target.result || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
