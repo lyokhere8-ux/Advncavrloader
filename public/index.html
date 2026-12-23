@@ -10,434 +10,639 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --bg: #05080b;
-      --panel: rgba(9, 16, 20, 0.86);
-      --panel-2: rgba(15, 27, 33, 0.92);
-      --line: rgba(16, 185, 129, 0.25);
-      --primary: #10b981;
+      --void: #04070b;
+      --obsidian: #081018;
+      --panel: rgba(11, 19, 28, 0.9);
+      --rail: #122130;
+      --line: rgba(34, 211, 238, 0.24);
+      --primary: #06b6d4;
+      --ember: #22d3ee;
       --gold: #eab308;
-      --aura: #34d399;
-      --text: #ecfdf5;
-      --muted: #86a39a;
-      --ok: #34d399;
+      --text: #ecfeff;
+      --dim: #7fa0b0;
+      --ok: #10b981;
       --err: #fb7185;
     }
 
     body.premium-mode {
-      --bg: #06050d;
-      --panel: rgba(15, 12, 28, 0.84);
-      --panel-2: rgba(25, 20, 46, 0.92);
-      --line: rgba(234, 179, 8, 0.38);
-      --primary: #eab308;
-      --gold: #34d399;
-      --aura: #a855f7;
+      --void: #05040d;
+      --obsidian: #0c091a;
+      --panel: rgba(16, 11, 32, 0.88);
+      --rail: #1c1338;
+      --line: rgba(234, 179, 8, 0.36);
+      --primary: #a855f7;
+      --ember: #f59e0b;
+      --gold: #22d3ee;
+      --text: #faf5ff;
+      --dim: #a699c4;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
     body {
       background:
-        radial-gradient(ellipse 85% 45% at 50% -12%, rgba(16, 185, 129, 0.2), transparent 68%),
-        radial-gradient(circle at 85% 20%, rgba(234, 179, 8, 0.1), transparent 45%),
-        var(--bg);
+        radial-gradient(ellipse 85% 45% at 50% -10%, rgba(6, 182, 212, 0.22), transparent 70%),
+        radial-gradient(circle at 88% 22%, rgba(234, 179, 8, 0.1), transparent 45%),
+        var(--void);
       color: var(--text);
-      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
       min-height: 100vh;
       overflow-x: hidden;
       transition: background 0.55s ease;
     }
 
-    /* Aizen / Urahara Spiritual Pressure Canvas + Media */
-    .bg-stage { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    body.premium-mode {
+      background:
+        radial-gradient(ellipse 85% 50% at 50% -8%, rgba(168, 85, 247, 0.28), transparent 70%),
+        radial-gradient(circle at 12% 80%, rgba(245, 158, 11, 0.16), transparent 50%),
+        var(--void);
+    }
+
+    /* Ambient Reiatsu + Optional Aizen / Urahara video */
+    .reiatsu-field { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
     .bg-video {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-      opacity: 0; filter: contrast(1.18) saturate(1.2) brightness(0.42); display: none; transition: opacity 0.6s ease;
+      opacity: 0; filter: contrast(1.18) saturate(1.25) brightness(0.4); display: none; transition: opacity 0.6s ease;
     }
-    body.premium-mode .bg-video.ready { display: block; opacity: 0.38; }
+    body.premium-mode .bg-video.ready { display: block; opacity: 0.42; }
     #reiatsuCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-    .sigil-ring {
-      width: 170px; height: 170px; margin: 0 auto 18px; position: relative; display: grid; place-items: center;
+    .spark {
+      position: absolute; bottom: -14px; width: 4px; height: 4px; border-radius: 50%;
+      background: var(--ember); box-shadow: 0 0 10px var(--primary), 0 0 20px rgba(234, 179, 8, 0.45);
+      opacity: 0; animation: sparkRise var(--dur, 9s) linear var(--delay, 0s) infinite;
     }
-    .sigil-ring span {
-      position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--primary);
-      box-shadow: 0 0 24px rgba(16, 185, 129, 0.28);
+    @keyframes sparkRise {
+      0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0; }
+      15% { opacity: 0.85; }
+      80% { opacity: 0.45; }
+      100% { transform: translate3d(var(--drift, 28px), -105vh, 0) scale(1.25); opacity: 0; }
     }
-    .sigil-ring span:nth-child(1) { animation: spinCW 16s linear infinite; border-style: dashed; }
-    .sigil-ring span:nth-child(2) { inset: 18px; border-color: var(--gold); transform: rotate(45deg); animation: spinCCW 11s linear infinite; }
-    .sigil-core {
-      width: 24px; height: 24px; transform: rotate(45deg);
-      background: linear-gradient(135deg, var(--primary), var(--gold));
-      box-shadow: 0 0 28px var(--gold); animation: corePulse 2.4s ease-in-out infinite;
-    }
-    @keyframes spinCW { to { transform: rotate(360deg); } }
-    @keyframes spinCCW { to { transform: rotate(-315deg); } }
-    @keyframes corePulse { 0%,100% { transform: rotate(45deg) scale(0.9); } 50% { transform: rotate(45deg) scale(1.18); } }
 
-    /* Tap Ripple */
-    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
-    .tap-ripple {
-      position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
-      border: 2px solid var(--primary); box-shadow: 0 0 20px var(--gold);
-      animation: ripple 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+    .tap-ring {
+      position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+      border: 1.5px solid var(--ember);
+      box-shadow: 0 0 16px rgba(6, 182, 212, 0.55), inset 0 0 8px rgba(234, 179, 8, 0.35);
+      animation: tapRingOut 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    @keyframes ripple { 0% { transform: scale(0.2); opacity: 0.95; } 100% { transform: scale(3.8); opacity: 0; } }
+    @keyframes tapRingOut {
+      0% { transform: scale(0.25); opacity: 0.95; }
+      60% { border-color: var(--gold); }
+      100% { transform: scale(3.4); opacity: 0; }
+    }
 
-    /* Zanpakuto Slash + Urahara Bankai Entrance */
-    .slash-overlay {
-      position: fixed; inset: 0; z-index: 140; display: none; place-items: center;
-      background: radial-gradient(circle, rgba(234, 179, 8, 0.22), rgba(5, 8, 11, 0.96) 72%);
-      backdrop-filter: blur(8px);
+    /* Action toast banner */
+    .toast-banner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translate(-50%, -140%);
+      z-index: 160;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(11, 19, 28, 0.96), rgba(20, 12, 38, 0.96));
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), 0 0 24px rgba(6, 182, 212, 0.35);
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
     }
-    .slash-overlay.show { display: grid; }
-    .slash-beam {
-      position: absolute; left: -30%; right: -30%; height: 4px;
-      background: linear-gradient(90deg, transparent, var(--primary), #fff, var(--gold), transparent);
-      box-shadow: 0 0 32px var(--gold), 0 0 70px var(--primary);
-      animation: beamSweep 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    @keyframes beamSweep {
-      0% { transform: scaleX(0.05) rotate(-18deg); opacity: 0; }
-      35% { transform: scaleX(1.2) rotate(-3deg); opacity: 1; }
-      100% { transform: scaleX(1.6) rotate(0deg); opacity: 0; }
-    }
-    .slash-title {
-      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.26em;
-      font-size: clamp(1.2rem, 4.5vw, 2.2rem); text-align: center; padding: 0 18px;
-      background: linear-gradient(90deg, #fff, var(--gold), var(--primary));
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      animation: glowText 0.85s ease-in-out infinite alternate;
-    }
-    @keyframes glowText { from { filter: drop-shadow(0 0 8px var(--primary)); } to { filter: drop-shadow(0 0 28px var(--gold)); } }
+    .toast-banner.show { transform: translate(-50%, 0); opacity: 1; }
+    .toast-banner.go { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
+    .toast-banner.warn { border-color: rgba(234, 179, 8, 0.7); color: #fde68a; }
 
-    .toast {
-      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -160%); z-index: 160;
-      padding: 10px 20px; border-radius: 999px; background: var(--panel-2);
-      border: 1px solid var(--gold); color: var(--text); font-size: 0.76rem; font-weight: 700;
-      letter-spacing: 0.14em; text-transform: uppercase; opacity: 0; transition: 0.26s;
+    /* Bleach Slash / Breach transition overlay */
+    .breach-curtain {
+      position: fixed; inset: 0; z-index: 140; display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.28), rgba(4, 7, 11, 0.97) 68%), var(--void);
+      opacity: 0; pointer-events: none; transition: opacity 0.28s ease;
     }
-    .toast.show { transform: translate(-50%, 0); opacity: 1; }
-
-    .brand-title {
-      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.18em;
-      background: linear-gradient(90deg, var(--primary), #fff, var(--gold), var(--primary));
+    .breach-curtain.active { opacity: 1; pointer-events: all; }
+    .breach-beam {
+      position: absolute; left: -30%; right: -30%; height: 3px;
+      background: linear-gradient(90deg, transparent, var(--primary), var(--gold), #fff, var(--gold), var(--primary), transparent);
+      box-shadow: 0 0 32px var(--primary), 0 0 68px rgba(234, 179, 8, 0.7);
+      transform: scaleX(0); opacity: 0;
+    }
+    .breach-curtain.active .breach-beam { animation: beamSlash 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes beamSlash {
+      0% { transform: scaleX(0.1) rotate(-14deg); opacity: 0; }
+      25% { transform: scaleX(1.1) rotate(-3deg); opacity: 1; }
+      75% { transform: scaleX(1.25) rotate(0deg); opacity: 1; }
+      100% { transform: scaleX(1.5) rotate(0deg); opacity: 0; }
+    }
+    .breach-ring {
+      position: absolute; width: 150px; height: 150px; transform: rotate(45deg);
+      border: 2px solid var(--gold); box-shadow: 0 0 38px rgba(6, 182, 212, 0.65); opacity: 0;
+    }
+    .breach-curtain.active .breach-ring { animation: ringExpand 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes ringExpand { 0% { transform: rotate(45deg) scale(0.35); opacity: 0.95; } 100% { transform: rotate(225deg) scale(3.4); opacity: 0; } }
+    .breach-copy { position: relative; z-index: 2; text-align: center; padding: 0 20px; }
+    .breach-title {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(1.4rem, 5vw, 2.35rem); font-weight: 900; letter-spacing: 0.28em;
+      background: linear-gradient(90deg, #fff, var(--ember), var(--gold), #fff);
       background-size: 220% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      animation: flowText 5s linear infinite;
+      animation: textShimmer 1.2s linear infinite;
     }
-    @keyframes flowText { to { background-position: 220% center; } }
+    .breach-sub {
+      margin-top: 10px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.24em;
+      text-transform: uppercase; color: var(--ember); animation: subPulse 0.85s ease-in-out infinite alternate;
+    }
+    @keyframes textShimmer { to { background-position: 220% center; } }
+    @keyframes subPulse { from { opacity: 0.45; transform: translateY(2px); } to { opacity: 1; transform: translateY(-2px); } }
 
-    /* Auth Gate */
     .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     .gate-card {
-      width: 100%; max-width: 420px; background: var(--panel); backdrop-filter: blur(14px);
+      position: relative; width: 100%; max-width: 416px;
+      background: linear-gradient(180deg, rgba(11, 19, 28, 0.94) 0%, rgba(4, 7, 11, 0.96) 100%);
       border: 1px solid var(--line); border-top: 2px solid var(--primary); border-radius: 26px;
-      padding: 28px 24px; box-shadow: 0 28px 80px rgba(0,0,0,0.78);
+      padding: 28px 24px 24px;
+      box-shadow: 0 26px 75px rgba(0, 0, 0, 0.88), 0 0 48px rgba(6, 182, 212, 0.18);
+      animation: gateEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-
-    .shell { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 20px 16px 64px; }
-    .topbar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 15px 20px; background: var(--panel); backdrop-filter: blur(14px);
-      border: 1px solid var(--line); border-radius: 22px; margin-bottom: 16px;
+    .gate-card.shake { animation: sealReject 0.44s both; border-top-color: var(--err); }
+    .gate-card.unlocking { animation: gateBreak 0.42s forwards; }
+    @keyframes gateEnter { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes sealReject {
+      0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); }
     }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .chip { padding: 7px 13px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--panel-2); border: 1px solid var(--line); }
-    .chip.ok { color: var(--ok); border-color: rgba(52,211,153,0.45); }
-    .chip.err { color: var(--err); border-color: rgba(251,113,133,0.45); }
+    @keyframes gateBreak { 0% { opacity: 1; } 55% { transform: scale(1.04); filter: brightness(1.45); } 100% { opacity: 0; transform: scale(0.94) translateY(-14px); } }
 
-    .nav-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
-    .tab-btn {
-      background: transparent; color: var(--muted); border: none; border-radius: 999px;
-      padding: 9px 16px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer;
+    /* Bleach Crossed Zanpakuto Emblem (replaces spinning circle) */
+    .seal-wrap { position: relative; width: 138px; height: 138px; margin: 0 auto 14px; display: grid; place-items: center; cursor: pointer; }
+    .seal-halo { position: absolute; inset: 12px; transform: rotate(45deg); border-radius: 18px; background: radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 72%); animation: haloBreath 3s ease-in-out infinite; }
+    .seal-diamond { position: absolute; inset: 22px; transform: rotate(45deg); border: 1.5px solid var(--gold); box-shadow: 0 0 22px rgba(234, 179, 8, 0.28); animation: diamondGlow 2.6s ease-in-out infinite; }
+    @keyframes diamondGlow { 0%, 100% { opacity: 0.65; transform: rotate(45deg) scale(0.95); } 50% { opacity: 1; transform: rotate(45deg) scale(1.06); } }
+    .seal-svg { width: 112px; height: 112px; position: relative; z-index: 2; filter: drop-shadow(0 0 16px rgba(6, 182, 212, 0.65)); transition: transform 0.35s ease; }
+    .seal-wrap.boost .seal-svg { transform: scale(1.12); filter: drop-shadow(0 0 28px rgba(234, 179, 8, 0.9)); }
+    @keyframes haloBreath { 0%, 100% { transform: rotate(45deg) scale(0.92); opacity: 0.55; } 50% { transform: rotate(45deg) scale(1.14); opacity: 1; } }
+
+    .gate-title, .brand-name {
+      font-family: 'Cinzel', serif;
+      font-weight: 900; letter-spacing: 0.2em;
+      background: linear-gradient(90deg, var(--ember), #fff, var(--gold), var(--ember));
+      background-size: 220% auto;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      animation: textShimmer 5.5s linear infinite;
     }
-    .tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--gold)); color: #05080b; }
+    .gate-title { text-align: center; font-size: 1.32rem; }
+    .gate-sub { text-align: center; font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); margin: 6px 0 20px; }
 
-    .zanpakuto-trigger {
-      display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
-      background: var(--panel-2); border: 1px solid var(--gold); color: var(--text);
-      font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.76rem; letter-spacing: 0.14em; cursor: pointer;
-      box-shadow: 0 0 26px rgba(234,179,8,0.22); transition: transform 0.2s, box-shadow 0.25s;
-    }
-    .zanpakuto-trigger:hover { transform: translateY(-2px); box-shadow: 0 0 36px rgba(16,185,129,0.45); }
+    .field { position: relative; margin-bottom: 13px; }
+    .field label { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 6px; }
+    .field:focus-within label { color: var(--ember); }
 
-    .pane { display: none; }
-    .pane.active { display: block; animation: cardIn 0.34s cubic-bezier(0.16, 1, 0.3, 1); }
-    @keyframes cardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    .pass-wrap { position: relative; display: flex; align-items: center; overflow: hidden; border-radius: 12px; }
+    .pass-wrap input { padding-right: 46px; }
+    .pass-wrap::after { content: ''; position: absolute; top: 0; bottom: 0; width: 56px; left: -60px; background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.22), transparent); pointer-events: none; opacity: 0; }
+    .pass-wrap:focus-within::after { opacity: 1; animation: passScan 2.4s ease-in-out infinite; }
+    @keyframes passScan { 0% { left: -60px; } 100% { left: 105%; } }
 
-    .card {
-      background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--line);
-      border-radius: 22px; padding: 22px; margin-bottom: 16px;
-    }
-    body.premium-mode .card { box-shadow: 0 0 38px rgba(168,85,247,0.14), inset 0 0 24px rgba(234,179,8,0.06); }
-    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .card-title { font-family: 'Cinzel', serif; font-size: 0.86rem; font-weight: 900; letter-spacing: 0.16em; color: var(--primary); }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-    .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-    .kpi { background: rgba(5,8,11,0.75); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; }
-    .kpi-v { font-size: 1.35rem; font-weight: 700; color: var(--gold); }
-    .kpi-l { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+    .eye-btn { position: absolute; right: 7px; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: rgba(11, 19, 28, 0.9); color: var(--ember); display: grid; place-items: center; cursor: pointer; z-index: 2; }
+    .pass-cells { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; margin-top: 7px; }
+    .pass-cell { height: 4px; border-radius: 999px; background: var(--rail); border: 1px solid var(--line); transition: 0.22s; }
+    .pass-cell.lit { background: linear-gradient(90deg, var(--primary), var(--gold)); border-color: var(--ember); transform: scaleY(1.45); box-shadow: 0 0 10px rgba(6, 182, 212, 0.7); }
 
-    .field { margin-bottom: 12px; }
-    input[type="text"], input[type="password"], input[type="number"], select, textarea {
-      width: 100%; background: rgba(5,8,11,0.82); border: 1px solid var(--line); border-radius: 14px;
-      color: var(--text); padding: 11px 14px; font-size: 0.9rem; outline: none; transition: 0.2s;
-    }
-    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(16,185,129,0.16); }
-    textarea { min-height: 78px; resize: vertical; }
+    input, select, textarea { width: 100%; background: var(--void); border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 11px 13px; font-size: 0.9rem; outline: none; transition: 0.2s; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.18); }
+    textarea { min-height: 76px; resize: vertical; }
 
     .dropzone {
-      display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px;
-      border: 1.5px dashed var(--line); border-radius: 16px; background: rgba(5,8,11,0.68); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      padding: 18px; border: 1.5px dashed var(--line); border-radius: 14px; background: rgba(4, 7, 11, 0.7);
+      cursor: pointer; text-align: center; transition: 0.2s;
     }
-    .dropzone:hover { border-color: var(--gold); }
+    .dropzone:hover { border-color: var(--gold); box-shadow: 0 0 18px rgba(6, 182, 212, 0.18); }
     .dropzone input { display: none; }
     .drop-file { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--gold); }
 
-    /* Custom Switch (NO blue checkbox) */
-    .toggle {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 15px; border-radius: 14px; background: rgba(5,8,11,0.72);
-      border: 1px solid var(--line); cursor: pointer; margin-bottom: 12px; user-select: none;
-    }
-    .toggle input { position: absolute; opacity: 0; pointer-events: none; }
-    .pill {
-      position: relative; width: 48px; height: 26px; border-radius: 999px;
-      background: rgba(134,163,154,0.24); border: 1px solid var(--line); transition: 0.25s;
-    }
-    .pill::after {
-      content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
-      border-radius: 50%; background: var(--muted); transition: 0.25s;
-    }
-    .toggle input:checked + .pill { background: linear-gradient(135deg, var(--primary), var(--gold)); border-color: transparent; }
-    .toggle input:checked + .pill::after { transform: translateX(22px); background: #05080b; }
+    .shell { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 18px 16px 54px; animation: shellRise 0.45s both; }
+    @keyframes shellRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 
-    .inline { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-    .btn {
-      border: none; border-radius: 14px; padding: 11px 18px; font-size: 0.78rem; font-weight: 700;
-      letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: transform 0.15s;
-    }
-    .btn:active { transform: scale(0.95); }
-    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--gold)); color: #05080b; }
-    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
-    .btn-go { background: linear-gradient(135deg, #059669, #34d399); color: #05080b; }
-    .btn-stop { background: rgba(251,113,133,0.16); color: var(--err); border: 1px solid rgba(251,113,133,0.4); }
-    .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: var(--obsidian); border: 1px solid var(--line); border-radius: 18px; }
+    .brand-mark { display: flex; align-items: center; gap: 12px; }
+    .mini-crest { width: 32px; height: 32px; }
+    .metrics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-    .preview {
-      margin-top: 12px; padding: 15px; border-radius: 16px; background: rgba(5,8,11,0.88);
-      border-left: 3px solid var(--gold); font-family: 'JetBrains Mono', monospace; font-size: 0.84rem; white-space: pre-line;
+    .chip { padding: 6px 11px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--rail); border: 1px solid var(--line); color: var(--text); transition: 0.2s; }
+    .chip.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.45); animation: pulseOk 2.6s ease-in-out infinite; }
+    .chip.err { color: var(--err); border-color: rgba(251, 113, 133, 0.4); }
+    .chip.hit { transform: scale(1.16); box-shadow: 0 0 18px rgba(234, 179, 8, 0.65); }
+    @keyframes pulseOk { 0%, 100% { box-shadow: 0 0 0 rgba(16, 185, 129, 0); } 50% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.25); } }
+
+    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+    .tabs { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--obsidian); border: 1px solid var(--line); border-radius: 999px; }
+    .tab-slider { position: absolute; top: 6px; bottom: 6px; left: 6px; width: 120px; border-radius: 999px; background: linear-gradient(135deg, var(--primary), var(--gold)); box-shadow: 0 0 22px rgba(6, 182, 212, 0.35); transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), width 0.34s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; z-index: 0; }
+    .tab-btn { position: relative; z-index: 1; overflow: hidden; background: transparent; color: var(--dim); border: 1px solid transparent; border-radius: 999px; padding: 9px 16px; font-size: 0.76rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer; }
+    .tab-btn.active { color: #04070b; }
+    .tab-btn:active { transform: scale(0.93); }
+
+    /* Zanpakuto Sword Button for PREMIUM ACCESS */
+    .sword-btn {
+      display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+      background: linear-gradient(135deg, var(--obsidian), var(--rail));
+      border: 1.5px solid var(--gold); color: var(--text);
+      font-family: 'Cinzel', serif; font-size: 0.76rem; font-weight: 900; letter-spacing: 0.14em; cursor: pointer;
+      box-shadow: 0 0 24px rgba(234, 179, 8, 0.24); transition: transform 0.2s, box-shadow 0.25s;
     }
-    .pair-box {
-      margin-top: 12px; padding: 13px; border-radius: 14px; border: 1px solid var(--gold);
-      background: rgba(234,179,8,0.12); text-align: center; font-family: 'JetBrains Mono', monospace;
-      font-size: 1.15rem; font-weight: 700; color: var(--gold); display: none;
+    .sword-btn:hover { transform: translateY(-2px); box-shadow: 0 0 36px rgba(168, 85, 247, 0.45); }
+
+    .pane { display: none; }
+    .pane.active { display: block; animation: paneReveal 0.34s both; }
+    @keyframes paneReveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+    .surface { position: relative; overflow: hidden; background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin-bottom: 16px; transition: 0.2s; }
+    body.premium-mode .surface { box-shadow: 0 0 34px rgba(168, 85, 247, 0.16), inset 0 0 22px rgba(234, 179, 8, 0.05); }
+    .surface.touched { transform: scale(0.988); border-color: var(--primary); }
+    .surface.engage-pulse { animation: engageWave 0.75s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes engageWave {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); border-color: var(--ok); }
+      100% { box-shadow: 0 0 0 18px rgba(16, 185, 129, 0); }
     }
-    .pair-box.show { display: block; }
-    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-    .roster-item {
-      background: rgba(5,8,11,0.78); border: 1px solid var(--line); border-radius: 14px;
-      padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer;
-    }
-    .roster-item.sel { border-color: var(--gold); }
-    .console {
-      background: rgba(5,8,11,0.92); border: 1px solid var(--line); border-radius: 16px;
-      padding: 14px; height: 240px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;
+    .surface.halt-pulse { animation: haltRecoil 0.42s ease; }
+    @keyframes haltRecoil {
+      0%, 100% { transform: translateX(0); border-color: var(--line); }
+      25% { transform: translateX(-6px); border-color: var(--err); }
+      75% { transform: translateX(6px); border-color: var(--err); }
     }
 
-    .modal { position: fixed; inset: 0; z-index: 150; background: rgba(4,6,10,0.84); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
+    .surface-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+    .surface-title { font-family: 'Cinzel', serif; font-size: 0.84rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); }
+    .split-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-box { background: var(--void); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center; }
+    .kpi-val { font-size: 1.4rem; font-weight: 900; color: var(--gold); }
+    .kpi-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim); margin-top: 4px; }
+
+    .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: var(--void); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; cursor: pointer; user-select: none; }
+    .switch-row input { display: none; }
+    .track { width: 44px; height: 24px; background: var(--rail); border: 1px solid var(--line); border-radius: 999px; position: relative; transition: 0.25s; }
+    .track::after { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--dim); position: absolute; top: 2px; left: 2px; transition: 0.25s; }
+    .switch-row input:checked + .track { background: linear-gradient(135deg, var(--primary), var(--gold)); border-color: transparent; box-shadow: 0 0 14px rgba(6, 182, 212, 0.38); }
+    .switch-row input:checked + .track::after { transform: translateX(20px); background: #04070b; }
+
+    .inline-set { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .btn { position: relative; overflow: hidden; border: none; border-radius: 12px; padding: 11px 16px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer; transition: transform 0.14s, filter 0.18s; }
+    .btn:active { transform: scale(0.94); }
+    .ripple { position: absolute; border-radius: 50%; transform: scale(0); background: rgba(255, 255, 255, 0.36); animation: rippleBurst 0.54s ease-out forwards; pointer-events: none; }
+    @keyframes rippleBurst { to { transform: scale(3.7); opacity: 0; } }
+    .btn-crimson { background: linear-gradient(135deg, var(--primary), var(--gold)); color: #04070b; }
+    .btn-ghost { background: var(--rail); color: var(--ember); border: 1px solid var(--line); }
+    .btn-kill { background: rgba(251, 113, 133, 0.16); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.45); }
+    .btn-go { background: linear-gradient(135deg, #059669, #34d399); color: #04070b; }
+    .action-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .ticker { margin-top: 12px; padding: 14px; border-radius: 12px; background: rgba(4, 7, 11, 0.9); border-left: 3px solid var(--gold); font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; white-space: pre-line; color: var(--text); }
+
+    .pair-code {
+      position: relative; overflow: hidden; margin-top: 12px; padding: 14px 12px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.18), rgba(234, 179, 8, 0.1));
+      border: 1px solid var(--gold); text-align: center; font-family: 'JetBrains Mono', monospace;
+      font-size: 1.15rem; font-weight: 900; letter-spacing: 0.2em; color: #fde68a; display: none;
+    }
+    .pair-code.reveal { display: block; animation: pairDecode 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    @keyframes pairDecode {
+      0% { opacity: 0; transform: scale(0.84) translateY(10px); filter: blur(6px); }
+      100% { opacity: 1; transform: scale(1); filter: blur(0); }
+    }
+
+    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
+    .roster-cell { background: var(--void); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; display: flex; justify-content: space-between; align-items: center; font-size: 0.83rem; cursor: pointer; transition: 0.16s; }
+    .roster-cell.selected { border-color: var(--gold); box-shadow: 0 0 14px rgba(234, 179, 8, 0.25); }
+
+    .console { background: rgba(4, 7, 11, 0.94); border: 1px solid var(--line); border-radius: 14px; padding: 14px; height: 300px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.55; }
+    .l-ok { color: var(--ember); }
+    .l-err { color: #fb7185; }
+    .l-info { color: var(--dim); }
+    .err-msg { color: var(--err); font-size: 0.8rem; margin-top: 8px; }
+
+    /* Premium Password Modal */
+    .modal { position: fixed; inset: 0; z-index: 150; background: rgba(4, 7, 11, 0.84); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
     .modal.open { display: grid; }
-    .modal-card { width: 100%; max-width: 390px; background: var(--panel-2); border: 1px solid var(--gold); border-radius: 24px; padding: 24px; }
-    .err { color: var(--err); font-size: 0.82rem; margin-top: 8px; }
+    .modal-card { width: 100%; max-width: 390px; background: var(--obsidian); border: 1.5px solid var(--gold); border-radius: 22px; padding: 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85); }
     .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="bg-stage" aria-hidden="true">
+  <div id="reiatsuField" class="reiatsu-field" aria-hidden="true">
     <video id="aizenVideo" class="bg-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
     <video id="uraharaVideo" class="bg-video" autoplay loop muted playsinline src="/assets/urahara-bankai.mp4"></video>
     <canvas id="reiatsuCanvas"></canvas>
   </div>
   <div id="tapLayer" class="tap-layer" aria-hidden="true"></div>
-  <div id="toast" class="toast"></div>
+  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
 
-  <div id="slashOverlay" class="slash-overlay" aria-hidden="true">
-    <div class="slash-beam"></div>
-    <div id="slashTitle" class="slash-title">KYŌKA SUIGETSU</div>
+  <div id="breachCurtain" class="breach-curtain" aria-hidden="true">
+    <div class="breach-ring"></div>
+    <div class="breach-beam"></div>
+    <div class="breach-copy">
+      <div id="breachTitle" class="breach-title">LEVI SŌKYOKU</div>
+      <div id="breachSub" class="breach-sub">Seal Shattered • Opening Command Deck</div>
+    </div>
   </div>
 
+  <!-- Premium Access Password Modal -->
   <div id="premiumModal" class="modal">
     <div class="modal-card">
-      <div class="brand-title" style="font-size:1.05rem;margin-bottom:10px;">PREMIUM SEAL</div>
-      <div class="field"><input id="modalPremiumPass" type="password" placeholder="Password" /></div>
-      <div class="bar">
-        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremium()">Break Seal</button>
+      <div class="brand-name" style="font-size:1.1rem;margin-bottom:10px;">PREMIUM SEAL</div>
+      <div class="field"><input id="modalPremiumPass" type="password" placeholder="Enter password" /></div>
+      <div class="action-bar">
+        <button class="btn btn-crimson" style="flex:1;" onclick="unlockPremium()">Break Seal</button>
         <button class="btn btn-ghost" onclick="closePremiumModal()">Close</button>
       </div>
-      <div id="modalPremiumErr" class="err"></div>
+      <div id="modalPremiumErr" class="err-msg"></div>
     </div>
   </div>
 
   <section id="loginGate" class="gate">
-    <div class="gate-card">
-      <div class="sigil-ring"><span></span><span></span><div class="sigil-core"></div></div>
-      <div class="brand-title" style="text-align:center;font-size:1.45rem;margin-bottom:14px;">LEVI SŌKYOKU</div>
-      <div class="field"><input id="loginUser" placeholder="Username" /></div>
-      <div class="field"><input id="loginPass" type="password" placeholder="Password" /></div>
-      <div class="bar">
-        <button id="authBtn" class="btn btn-primary" style="flex:1;" onclick="submitAuth()">Break Seal</button>
-        <button class="btn btn-ghost" onclick="toggleAuth()"><span id="authSwitchText">Register</span></button>
+    <div id="gateCard" class="gate-card">
+      <div id="sealWrap" class="seal-wrap" title="Tap to surge reiatsu">
+        <div class="seal-halo"></div>
+        <div class="seal-diamond"></div>
+        <svg class="seal-svg" viewBox="0 0 120 120" fill="none">
+          <path d="M22 98 L98 22" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" />
+          <path d="M98 98 L22 22" stroke="#eab308" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M76 22 L98 44" stroke="#eab308" stroke-width="3" stroke-linecap="round" />
+          <path d="M22 76 L44 98" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" />
+          <rect x="52" y="52" width="16" height="16" transform="rotate(45 60 60)" stroke="#fff" stroke-width="1.6" fill="rgba(6,182,212,0.22)" />
+        </svg>
       </div>
-      <div id="loginErr" class="err"></div>
+
+      <div class="gate-title">LEVI SŌKYOKU</div>
+      <div class="gate-sub">Reiatsu Seal Authentication</div>
+
+      <div class="field">
+        <label>User</label>
+        <input type="text" id="loginUser" placeholder="Enter user" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <div class="pass-wrap">
+          <input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password" oninput="updatePassCells()" />
+          <button type="button" class="eye-btn" id="eyeBtn" aria-label="Toggle password" onclick="togglePassVisibility()">👁</button>
+        </div>
+        <div id="passCells" class="pass-cells" aria-hidden="true"></div>
+      </div>
+      <button class="btn btn-crimson" style="width:100%;margin-top:8px;" onclick="doLogin()">Break Seal</button>
+      <div id="loginError" class="err-msg"></div>
     </div>
   </section>
 
   <main id="mainShell" class="shell hidden">
     <header class="topbar">
-      <div>
-        <div class="brand-title" style="font-size:1.15rem;">LEVI SŌKYOKU</div>
-        <div id="activeLabel" style="font-size:0.76rem;color:var(--muted);">Offline</div>
+      <div class="brand-mark">
+        <svg class="mini-crest" viewBox="0 0 120 120" fill="none">
+          <path d="M24 96 L96 24" stroke="#22d3ee" stroke-width="6" stroke-linecap="round" />
+          <path d="M96 96 L24 24" stroke="#eab308" stroke-width="4" stroke-linecap="round" />
+        </svg>
+        <div>
+          <div class="brand-name">LEVI SŌKYOKU</div>
+          <div id="activeNumLabel" style="font-size:0.72rem;color:var(--dim);">Not Connected</div>
+        </div>
       </div>
-      <div class="chips">
+
+      <div class="metrics">
+        <span id="connChip" class="chip err">Offline</span>
         <span id="tierChip" class="chip">Normal</span>
         <span id="onChip" class="chip ok">Online 0</span>
         <span id="offChip" class="chip err">Offline 0</span>
         <span id="linesChip" class="chip">Lines 0</span>
         <span id="countChip" class="chip">Count 0</span>
-        <button class="btn btn-stop" onclick="doLogout()">Exit</button>
+        <button class="btn btn-kill" style="padding:7px 12px;" onclick="doLogout()">Exit</button>
       </div>
     </header>
 
-    <div class="nav-bar">
-      <nav class="tabs">
-        <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">Session &amp; GC</button>
-        <button class="tab-btn hidden" id="premiumNavBtn" data-tab="premiumTab" onclick="openPremiumTab()">Premium Suite</button>
+    <div class="nav-row">
+      <nav id="tabsNav" class="tabs">
+        <div id="tabSlider" class="tab-slider"></div>
+        <button class="tab-btn active" data-tab="pairTab" onclick="switchTab('pairTab')">Session &amp; Lines</button>
+        <button class="tab-btn" data-tab="gcTab" onclick="switchTab('gcTab')">Group Matrix</button>
+        <button class="tab-btn hidden pro-tab" data-tab="boardTab" onclick="switchTab('boardTab')">Accounts Board</button>
+        <button class="tab-btn hidden pro-tab" data-tab="dmTab" onclick="switchTab('dmTab')">Direct Feed</button>
+        <button class="tab-btn hidden pro-tab" data-tab="slideTab" onclick="switchTab('slideTab')">Slide &amp; Audio</button>
+        <button class="tab-btn hidden pro-tab" data-tab="logTab" onclick="switchTab('logTab')">Console</button>
       </nav>
-      <button class="zanpakuto-trigger" onclick="triggerZanpakuto()">
-        <span>⚔</span>
-        <span id="zanpakutoLabel">ZANPAKUTO • PREMIUM</span>
+
+      <button class="sword-btn" onclick="triggerSword()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M3 21L19 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M15 5L19 9" stroke="#eab308" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span id="swordLabel">ZANPAKUTO • PREMIUM</span>
       </button>
     </div>
 
-    <section id="normalTab" class="pane active">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><span class="card-title">Multi Pair</span></div>
-          <div class="field"><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
-          <button class="btn btn-primary" style="width:100%;" onclick="pairBot()">Pair Code</button>
-          <div id="pairBox" class="pair-box"></div>
+    <!-- NORMAL: Session & Lines -->
+    <section id="pairTab" class="pane active">
+      <div class="split-2">
+        <div id="pairSurface" class="surface">
+          <div class="surface-head"><span class="surface-title">Multi Pair</span></div>
+          <div class="field">
+            <label>Number</label>
+            <input type="text" id="pairPhone" placeholder="Enter number" />
+          </div>
+          <div class="action-bar">
+            <button class="btn btn-crimson" style="flex:1;" onclick="pairBot()">Pair Code</button>
+            <button class="btn btn-kill" onclick="logoutBot()">Unlink Selected</button>
+          </div>
+          <div id="pairingBox" class="pair-code"></div>
         </div>
 
-        <div class="card">
-          <div class="card-head"><span class="card-title">Script &amp; Counter</span></div>
+        <div id="linesSurface" class="surface">
+          <div class="surface-head"><span class="surface-title">Script &amp; Counter</span></div>
           <div class="field">
             <label class="dropzone">
-              <span style="font-weight:700;">Select .txt Lines</span>
-              <span id="fileNameLabel" class="drop-file">No file</span>
+              <span style="font-weight:700;">Tap to Select .txt Lines</span>
+              <span id="fileNameLabel" class="drop-file">No file selected</span>
               <input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" />
             </label>
           </div>
-          <label class="toggle">
+
+          <label class="switch-row">
             <span>Counting Mode</span>
-            <input type="checkbox" id="countEnabled" checked onchange="syncPreview()" />
-            <span class="pill"></span>
+            <input type="checkbox" id="countEnabled" checked onchange="syncPreviews()" />
+            <span class="track"></span>
           </label>
+
           <div class="field">
-            <div class="inline">
-              <input id="countStyle" value="(count)" oninput="syncPreview()" />
-              <button class="btn btn-ghost" onclick="saveCount(false)">Save</button>
+            <label>Count Style</label>
+            <div class="inline-set">
+              <input type="text" id="countStyle" value="(count)" placeholder="Enter style" oninput="syncPreviews()" />
+              <button class="btn btn-ghost" onclick="saveCountConfig(false)">Save</button>
             </div>
           </div>
-          <button class="btn btn-ghost" style="width:100%;" onclick="saveCount(true)">Reset</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><span class="card-title">Group Matrix</span><span id="gcChip" class="chip">IDLE</span></div>
-        <div class="field">
-          <div class="inline">
-            <select id="gcGroupSelect"><option value="">Groups</option></select>
-            <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div class="field">
-            <label class="toggle">
-              <span>Top Name</span>
-              <input type="checkbox" id="gcTopOn" onchange="syncPreview()" />
-              <span class="pill"></span>
-            </label>
-            <input id="gcTopName" placeholder="Top name" oninput="syncPreview()" />
-          </div>
-          <div class="field">
-            <label class="toggle">
-              <span>Bottom Name</span>
-              <input type="checkbox" id="gcBottomOn" onchange="syncPreview()" />
-              <span class="pill"></span>
-            </label>
-            <input id="gcBottomName" placeholder="Bottom name" oninput="syncPreview()" />
-          </div>
-        </div>
-        <div class="field">
-          <div class="inline">
-            <input id="gcDelay" type="number" value="5" min="1" />
-            <button class="btn btn-ghost" onclick="updateGcDelay()">Delay</button>
-          </div>
-        </div>
-        <div id="gcPreview" class="preview"></div>
-        <div class="bar">
-          <button class="btn btn-go" style="flex:1;" onclick="startGc(false)">Engage</button>
-          <button class="btn btn-stop" onclick="stopGc()">Halt</button>
+          <button class="btn btn-ghost" style="width:100%;" onclick="saveCountConfig(true)">Reset Counter</button>
         </div>
       </div>
     </section>
 
-    <section id="premiumTab" class="pane">
-      <div class="card">
-        <div class="card-head"><span class="card-title">Accounts Board</span></div>
-        <div class="kpi-3">
-          <div class="kpi"><div id="pOn" class="kpi-v" style="color:var(--ok);">0</div><div class="kpi-l">Online</div></div>
-          <div class="kpi"><div id="pOff" class="kpi-v" style="color:var(--err);">0</div><div class="kpi-l">Offline</div></div>
-          <div class="kpi"><div id="pTot" class="kpi-v">0</div><div class="kpi-l">Total</div></div>
+    <!-- NORMAL: Group Matrix (Auto-fetched GC Dropdown + Normal Send) -->
+    <section id="gcTab" class="pane">
+      <div id="gcSurface" class="surface">
+        <div class="surface-head">
+          <span class="surface-title">Group Matrix</span>
+          <span id="gcStateChip" class="chip">IDLE</span>
         </div>
-        <div id="roster" class="roster"></div>
-        <div class="bar"><button class="btn btn-stop" onclick="logoutSelected()">Unlink</button></div>
-      </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><span class="card-title">GC Tags</span></div>
-          <div class="field"><textarea id="gcTags" placeholder="91xxxxxxxxxx"></textarea></div>
-          <button class="btn btn-go" onclick="startGc(true)">Engage With Tags</button>
-        </div>
-        <div class="card">
-          <div class="card-head"><span class="card-title">Direct Feed</span></div>
-          <div class="field"><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
-          <div class="field"><input id="dmDelay" type="number" value="5" min="1" /></div>
-          <div class="bar">
-            <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage DM</button>
-            <button class="btn btn-stop" onclick="stopDm()">Halt DM</button>
+        <div class="split-2">
+          <div>
+            <div class="field">
+              <label>Select Connected Group</label>
+              <div class="inline-set">
+                <select id="gcGroupSelect"><option value="">Connect number to load groups...</option></select>
+                <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
+              </div>
+            </div>
+            <div class="field pro-only hidden">
+              <label>Tag Numbers (Premium)</label>
+              <textarea id="gcTags" placeholder="Enter number" oninput="syncPreviews()"></textarea>
+            </div>
+          </div>
+
+          <div>
+            <label class="switch-row">
+              <span>Name Frame</span>
+              <input type="checkbox" id="gcTopNameEnabled" onchange="syncPreviews()" />
+              <span class="track"></span>
+            </label>
+
+            <div class="field">
+              <label>Top Name</label>
+              <input type="text" id="gcTargetName" placeholder="Top name" oninput="syncPreviews()" />
+            </div>
+
+            <div class="field">
+              <label>Bottom Name</label>
+              <div class="inline-set">
+                <input type="text" id="gcBottomName" placeholder="Bottom name" oninput="syncPreviews()" />
+                <button class="btn btn-ghost" onclick="updateGcName()">Apply</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Delay</label>
+              <div class="inline-set">
+                <input type="number" id="gcDelay" value="5" min="1" placeholder="Enter delay" />
+                <button class="btn btn-ghost" onclick="updateGcDelay()">Apply</button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><span class="card-title">Slide / Swipe</span></div>
-          <div class="field"><input id="slideTarget" placeholder="JID or number" /></div>
-          <div class="field"><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
-          <button class="btn btn-primary" onclick="sendSlide()">Slide</button>
+        <div id="gcPreview" class="ticker"></div>
+
+        <div class="action-bar">
+          <button class="btn btn-go" style="flex:1;" onclick="startGc()">Engage Matrix</button>
+          <button class="btn btn-kill" onclick="stopGc()">Halt</button>
         </div>
-        <div class="card">
-          <div class="card-head"><span class="card-title">Gana Player</span></div>
+      </div>
+    </section>
+
+    <!-- PREMIUM: Accounts Board -->
+    <section id="boardTab" class="pane">
+      <div class="surface">
+        <div class="surface-head">
+          <span class="surface-title">Paired Numbers Dashboard</span>
+          <span id="loadedLinesSub" style="font-size:0.76rem;color:var(--dim);">0 lines loaded</span>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div id="boardOnline" class="kpi-val" style="color:var(--ok);">0</div>
+            <div class="kpi-lbl">Online</div>
+          </div>
+          <div class="kpi-box">
+            <div id="boardOffline" class="kpi-val" style="color:var(--err);">0</div>
+            <div class="kpi-lbl">Offline</div>
+          </div>
+          <div class="kpi-box">
+            <div id="boardTotal" class="kpi-val">0</div>
+            <div class="kpi-lbl">Total Paired</div>
+          </div>
+        </div>
+
+        <div id="rosterBox" class="roster">
+          <div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PREMIUM: Direct Feed -->
+    <section id="dmTab" class="pane">
+      <div id="dmSurface" class="surface">
+        <div class="surface-head">
+          <span class="surface-title">Direct Feed</span>
+          <span id="dmStateChip" class="chip">IDLE</span>
+        </div>
+
+        <div class="split-2">
+          <div>
+            <div class="field">
+              <label>Numbers</label>
+              <textarea id="dmNumbers" placeholder="Enter number"></textarea>
+            </div>
+            <div class="field">
+              <label>Delay</label>
+              <div class="inline-set">
+                <input type="number" id="dmDelay" value="5" min="1" placeholder="Enter delay" />
+                <button class="btn btn-ghost" onclick="updateDmDelay()">Apply</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="switch-row">
+              <span>Top Name</span>
+              <input type="checkbox" id="dmTopNameEnabled" onchange="syncPreviews()" />
+              <span class="track"></span>
+            </label>
+
+            <div class="field">
+              <label>Top Name</label>
+              <div class="inline-set">
+                <input type="text" id="dmTargetName" placeholder="Enter name" oninput="syncPreviews()" />
+                <button class="btn btn-ghost" onclick="updateDmName()">Apply</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="dmPreview" class="ticker"></div>
+
+        <div class="action-bar">
+          <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage Feed</button>
+          <button class="btn btn-kill" onclick="stopDm()">Halt</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PREMIUM: Slide / Swipe & Audio -->
+    <section id="slideTab" class="pane">
+      <div class="split-2">
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Slide / Swipe</span></div>
+          <div class="field"><label>Target JID / Number</label><input id="slideTarget" placeholder="120363...@g.us or 91..." /></div>
+          <div class="field"><label>Count (1-10)</label><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
+          <button class="btn btn-crimson" style="width:100%;" onclick="sendSlide()">Trigger Slide</button>
+        </div>
+
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Gana / Audio Player</span></div>
           <div class="field">
             <label class="dropzone">
-              <span>Select Audio</span>
+              <span>Select Audio File</span>
               <input type="file" accept="audio/*" onchange="loadAudioFile(event)" />
             </label>
           </div>
           <div class="field">
-            <div class="inline">
+            <div class="inline-set">
               <input id="audioUrl" placeholder="https://.../track.mp3" />
               <button class="btn btn-ghost" onclick="loadAudioUrl()">Play</button>
             </div>
@@ -445,26 +650,31 @@
           <audio id="bgmPlayer" controls loop style="width:100%;"></audio>
         </div>
       </div>
+    </section>
 
-      <div class="card">
-        <div class="card-head"><span class="card-title">Console</span><button class="btn btn-ghost" onclick="consoleBox.innerHTML=''">Clear</button></div>
-        <div id="consoleBox" class="console"></div>
+    <!-- PREMIUM: Console -->
+    <section id="logTab" class="pane">
+      <div class="surface">
+        <div class="surface-head">
+          <span class="surface-title">Levi Console</span>
+          <button class="btn btn-ghost" style="padding:6px 12px;" onclick="clearLogs()">Clear</button>
+        </div>
+        <div id="terminal" class="console"></div>
       </div>
     </section>
   </main>
 
   <script>
-    let authToken = localStorage.getItem('levi_token') || '';
-    let authMode = 'login';
+    let authToken = localStorage.getItem('levi_sokyoku_token') || '';
     let socket = null;
-    let isPremium = false;
     let cachedLines = [];
-    let latestGroups = [];
-    let latestAccounts = [];
-    let selectedPhone = '';
     let currentCount = 0;
+    let selectedPhone = '';
+    let latestAccounts = [];
+    let latestGroups = [];
+    let isPremium = false;
 
-    // Aizen / Urahara Spiritual Pressure Aura Canvas
+    // Aizen / Urahara Reiatsu Canvas Aura
     const canvas = document.getElementById('reiatsuCanvas');
     const ctx = canvas.getContext('2d');
     let phase = 0;
@@ -472,52 +682,78 @@
     addEventListener('resize', resizeCanvas); resizeCanvas();
     (function drawAura() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      phase += isPremium ? 0.024 : 0.012;
+      phase += isPremium ? 0.025 : 0.012;
       const cx = canvas.width * 0.5, cy = canvas.height * 0.42;
       const rings = isPremium ? 6 : 3;
       for (let i = 0; i < rings; i++) {
-        const r = 90 + i * 75 + Math.sin(phase + i) * 18;
+        const r = 85 + i * 74 + Math.sin(phase + i) * 18;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.strokeStyle = isPremium
           ? (i % 2 ? `rgba(234,179,8,${0.18 - i * 0.02})` : `rgba(168,85,247,${0.2 - i * 0.02})`)
-          : `rgba(16,185,129,${0.14 - i * 0.03})`;
+          : `rgba(6,182,212,${0.14 - i * 0.03})`;
         ctx.lineWidth = isPremium ? 2 : 1.2;
         ctx.stroke();
       }
       requestAnimationFrame(drawAura);
     })();
 
-    document.addEventListener('pointerdown', (e) => {
-      const r = document.createElement('span');
-      r.className = 'tap-ripple';
-      r.style.left = `${e.clientX}px`; r.style.top = `${e.clientY}px`;
-      document.getElementById('tapLayer').appendChild(r);
-      setTimeout(() => r.remove(), 580);
-    });
+    (function initSparks() {
+      const field = document.getElementById('reiatsuField');
+      for (let i = 0; i < 16; i++) {
+        const s = document.createElement('span');
+        s.className = 'spark';
+        s.style.left = `${(i * 6.2 + (i % 3) * 2) % 100}%`;
+        s.style.setProperty('--dur', `${7 + (i % 6) * 1.8}s`);
+        s.style.setProperty('--delay', `${(i % 7) * -1.3}s`);
+        s.style.setProperty('--drift', `${(i % 2 === 0 ? 1 : -1) * (18 + (i % 4) * 12)}px`);
+        field.appendChild(s);
+      }
+    })();
 
+    (function initPassCells() {
+      const box = document.getElementById('passCells');
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('span');
+        cell.className = 'pass-cell';
+        box.appendChild(cell);
+      }
+    })();
+
+    const sealWrap = document.getElementById('sealWrap');
+    const gateCard = document.getElementById('gateCard');
+    const tapLayer = document.getElementById('tapLayer');
+    const breachCurtain = document.getElementById('breachCurtain');
+    const toastBanner = document.getElementById('toastBanner');
     const aizenVideo = document.getElementById('aizenVideo');
     const uraharaVideo = document.getElementById('uraharaVideo');
     aizenVideo.addEventListener('canplay', () => aizenVideo.classList.add('ready'));
     uraharaVideo.addEventListener('canplay', () => uraharaVideo.classList.add('ready'));
 
-    function toast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg; el.classList.add('show');
-      clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 1800);
+    function showToast(text, mode = '') {
+      toastBanner.textContent = text;
+      toastBanner.className = `toast-banner show ${mode}`;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { toastBanner.className = 'toast-banner'; }, 1900);
     }
 
-    function playSlash(label, cb) {
-      const ov = document.getElementById('slashOverlay');
-      document.getElementById('slashTitle').textContent = label;
-      ov.classList.remove('show'); void ov.offsetWidth; ov.classList.add('show');
-      setTimeout(() => { ov.classList.remove('show'); if (cb) cb(); }, 760);
+    function playBreach(title, sub, cb) {
+      document.getElementById('breachTitle').textContent = title;
+      document.getElementById('breachSub').textContent = sub;
+      breachCurtain.classList.remove('active');
+      void breachCurtain.offsetWidth;
+      breachCurtain.classList.add('active');
+      setTimeout(() => {
+        if (cb) cb();
+        setTimeout(() => breachCurtain.classList.remove('active'), 480);
+      }, 640);
     }
 
-    function triggerZanpakuto() {
-      playSlash(isPremium ? 'BENIHIME ARATAME' : 'KYŌKA SUIGETSU', () => {
-        if (isPremium) openPremiumTab();
-        else {
+    function triggerSword() {
+      playBreach(isPremium ? 'BENIHIME ARATAME' : 'KYŌKA SUIGETSU', isPremium ? 'Urahara Suite Active' : 'Enter Premium Seal', () => {
+        if (isPremium) {
+          switchTab('boardTab');
+        } else {
           document.getElementById('modalPremiumErr').textContent = '';
           document.getElementById('modalPremiumPass').value = '';
           document.getElementById('premiumModal').classList.add('open');
@@ -525,17 +761,24 @@
       });
     }
 
-    function closePremiumModal() { document.getElementById('premiumModal').classList.remove('open'); }
+    function closePremiumModal() {
+      document.getElementById('premiumModal').classList.remove('open');
+    }
 
-    function setPremiumUI(flag) {
+    function applyPremium(flag) {
       isPremium = Boolean(flag);
       document.body.classList.toggle('premium-mode', isPremium);
-      document.getElementById('premiumNavBtn').classList.toggle('hidden', !isPremium);
-      document.getElementById('zanpakutoLabel').textContent = isPremium ? 'URAHARA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
-      const chip = document.getElementById('tierChip');
-      chip.textContent = isPremium ? 'PREMIUM' : 'Normal';
-      chip.className = `chip ${isPremium ? 'ok' : ''}`;
-      if (!isPremium) { aizenVideo.pause(); uraharaVideo.pause(); openNormalTab(); }
+      document.querySelectorAll('.pro-tab, .pro-only').forEach((el) => el.classList.toggle('hidden', !isPremium));
+      document.getElementById('swordLabel').textContent = isPremium ? 'URAHARA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
+      const tierChip = document.getElementById('tierChip');
+      tierChip.textContent = isPremium ? 'PREMIUM' : 'Normal';
+      tierChip.className = `chip ${isPremium ? 'ok' : ''}`;
+      if (!isPremium) {
+        aizenVideo.pause();
+        uraharaVideo.pause();
+        if (!['pairTab', 'gcTab'].includes(document.querySelector('.pane.active')?.id)) switchTab('gcTab');
+      }
+      requestAnimationFrame(positionSlider);
     }
 
     async function unlockPremium() {
@@ -547,131 +790,434 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        document.getElementById('modalPremiumErr').textContent = data.error || 'Denied';
+        document.getElementById('modalPremiumErr').textContent = data.error || 'Access denied';
         return;
       }
       closePremiumModal();
-      setPremiumUI(true);
-      playSlash('BANKAI: KANSAHŌ BENIHIME ARATAME', () => openPremiumTab());
+      applyPremium(true);
+      playBreach('BANKAI: KANSAHŌ BENIHIME ARATAME', 'Premium Suite Unlocked', () => switchTab('boardTab'));
     }
 
-    function openNormalTab() {
-      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'normalTab'));
-      document.getElementById('normalTab').classList.add('active');
-    }
-    function openPremiumTab() {
-      if (!isPremium) return triggerZanpakuto();
-      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'premiumTab'));
-      document.getElementById('premiumTab').classList.add('active');
+    function pulseSurface(id, cls) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('engage-pulse', 'halt-pulse');
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), 760);
     }
 
-    function toggleAuth() {
-      authMode = authMode === 'login' ? 'register' : 'login';
-      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Break Seal' : 'Create Account';
-      document.getElementById('authSwitchText').textContent = authMode === 'login' ? 'Register' : 'Sign In';
+    function hitChip(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hit');
+      setTimeout(() => el.classList.remove('hit'), 380);
     }
-    async function submitAuth() {
-      const user = document.getElementById('loginUser').value.trim();
-      const pass = document.getElementById('loginPass').value.trim();
-      const res = await fetch(authMode === 'register' ? '/api/register' : '/api/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { document.getElementById('loginErr').textContent = data.error || 'Failed'; return; }
-      authToken = data.token; localStorage.setItem('levi_token', authToken);
-      setPremiumUI(Boolean(data.user?.premium)); connectSocket();
+
+    function updatePassCells() {
+      const len = document.getElementById('loginPass').value.length;
+      document.querySelectorAll('#passCells .pass-cell').forEach((c, idx) => c.classList.toggle('lit', idx < len));
+      sealWrap.classList.add('boost');
+      clearTimeout(updatePassCells._t);
+      updatePassCells._t = setTimeout(() => sealWrap.classList.remove('boost'), 420);
     }
-    async function doLogout() {
-      if (authToken) await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-      authToken = ''; localStorage.removeItem('levi_token'); setPremiumUI(false);
-      if (socket) socket.disconnect();
-      document.getElementById('mainShell').classList.add('hidden');
-      document.getElementById('loginGate').classList.remove('hidden');
+
+    document.addEventListener('pointerdown', (e) => {
+      const ring = document.createElement('span');
+      ring.className = 'tap-ring';
+      ring.style.left = `${e.clientX}px`;
+      ring.style.top = `${e.clientY}px`;
+      tapLayer.appendChild(ring);
+      setTimeout(() => ring.remove(), 600);
+
+      const btn = e.target.closest('.btn');
+      if (btn) {
+        const r = document.createElement('span');
+        r.className = 'ripple';
+        const rect = btn.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        r.style.width = r.style.height = `${size}px`;
+        r.style.left = `${e.clientX - rect.left - size / 2}px`;
+        r.style.top = `${e.clientY - rect.top - size / 2}px`;
+        btn.appendChild(r);
+        setTimeout(() => r.remove(), 560);
+      }
+
+      const surf = e.target.closest('.surface');
+      if (surf) {
+        surf.classList.add('touched');
+        setTimeout(() => surf.classList.remove('touched'), 230);
+      }
+    });
+
+    sealWrap.addEventListener('click', () => {
+      sealWrap.classList.add('boost');
+      setTimeout(() => sealWrap.classList.remove('boost'), 1200);
+    });
+
+    function togglePassVisibility() {
+      const inp = document.getElementById('loginPass');
+      const btn = document.getElementById('eyeBtn');
+      const isPass = inp.type === 'password';
+      inp.type = isPass ? 'text' : 'password';
+      btn.textContent = isPass ? '🙈' : '👁';
     }
+
+    function positionSlider() {
+      const activeBtn = document.querySelector('.tab-btn.active');
+      const slider = document.getElementById('tabSlider');
+      if (!activeBtn || !slider) return;
+      slider.style.width = `${activeBtn.offsetWidth}px`;
+      slider.style.transform = `translateX(${activeBtn.offsetLeft - 6}px)`;
+    }
+
+    function switchTab(id) {
+      document.querySelectorAll('.pane').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      document.querySelector(`.tab-btn[data-tab="${id}"]`)?.classList.add('active');
+      positionSlider();
+    }
+    window.addEventListener('resize', positionSlider);
 
     function fmtCount(style, n) {
       const tpl = String(style || '(count)').trim() || '(count)';
       return /count/i.test(tpl) ? tpl.replace(/count/gi, String(n)) : `${tpl} ${n}`;
     }
-    function syncPreview() {
-      const topOn = document.getElementById('gcTopOn').checked, bottomOn = document.getElementById('gcBottomOn').checked;
-      const top = document.getElementById('gcTopName').value.trim(), bottom = document.getElementById('gcBottomName').value.trim();
-      const countOn = document.getElementById('countEnabled').checked, style = document.getElementById('countStyle').value;
-      const blocks = [];
-      if (topOn && top) blocks.push(top); blocks.push('...'); if (bottomOn && bottom) blocks.push(bottom);
-      let out = blocks.join('\n');
-      if (countOn) out += `\n\n${fmtCount(style, currentCount + 1)}`;
-      document.getElementById('gcPreview').textContent = out;
+
+    function appendLog(type, msg) {
+      const term = document.getElementById('terminal');
+      const div = document.createElement('div');
+      div.className = type === 'error' ? 'l-err' : type === 'success' ? 'l-ok' : 'l-info';
+      div.textContent = msg;
+      term.appendChild(div);
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function clearLogs() {
+      document.getElementById('terminal').innerHTML = '';
+      showToast('Console Cleared', 'warn');
+    }
+
+    function syncPreviews() {
+      const countOn = document.getElementById('countEnabled').checked;
+      const styleVal = document.getElementById('countStyle').value;
+      const sampleCount = currentCount + 1;
+
+      const rawTags = document.getElementById('gcTags').value.trim();
+      const firstNum = rawTags.split(/[\r\n,]+/)[0]?.replace(/\D/g, '');
+      const gcTopOn = document.getElementById('gcTopNameEnabled').checked;
+      const gcTop = document.getElementById('gcTargetName').value.trim();
+      const gcBottom = document.getElementById('gcBottomName').value.trim();
+
+      const gcBlocks = [];
+      if (gcTopOn && gcTop) gcBlocks.push(gcTop);
+      if (isPremium && firstNum) gcBlocks.push(`@${firstNum}`);
+      gcBlocks.push('[line]');
+      if (gcTopOn && gcBottom) gcBlocks.push(gcBottom);
+      let gcOut = gcBlocks.join('\n');
+      if (countOn) gcOut += `\n\n${fmtCount(styleVal, sampleCount)}`;
+      document.getElementById('gcPreview').textContent = gcOut;
+
+      const dmTopOn = document.getElementById('dmTopNameEnabled').checked;
+      const dmName = document.getElementById('dmTargetName').value.trim();
+      const dmBlocks = dmTopOn && dmName ? [dmName, '[line]'] : ['[line]'];
+      let dmOut = dmBlocks.join('\n');
+      if (countOn) dmOut += `\n\n${fmtCount(styleVal, sampleCount)}`;
+      document.getElementById('dmPreview').textContent = dmOut;
     }
 
     function renderGroups(selJid = '') {
       const sel = document.getElementById('gcGroupSelect');
-      if (!latestGroups.length) { sel.innerHTML = '<option value="">Groups</option>'; return; }
-      sel.innerHTML = latestGroups.map(g => `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`).join('');
+      if (!latestGroups.length) {
+        sel.innerHTML = '<option value="">Connect number to load groups...</option>';
+        return;
+      }
+      sel.innerHTML = latestGroups.map((g) =>
+        `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`
+      ).join('');
     }
+
     function renderRoster() {
-      const on = latestAccounts.filter(a => a.status === 'Online').length, tot = latestAccounts.length, off = Math.max(0, tot - on);
-      document.getElementById('onChip').textContent = `Online ${on}`; document.getElementById('offChip').textContent = `Offline ${off}`;
-      document.getElementById('pOn').textContent = String(on); document.getElementById('pOff').textContent = String(off); document.getElementById('pTot').textContent = String(tot);
-      const box = document.getElementById('roster');
-      if (!tot) { box.innerHTML = '<div class="roster-item"><span>—</span><span class="chip err">OFF</span></div>'; return; }
+      const roster = document.getElementById('rosterBox');
+      const onlineCount = latestAccounts.filter((a) => a.status === 'Online').length;
+      const totalCount = latestAccounts.length;
+      const offlineCount = Math.max(0, totalCount - onlineCount);
+
+      document.getElementById('boardOnline').textContent = String(onlineCount);
+      document.getElementById('boardOffline').textContent = String(offlineCount);
+      document.getElementById('boardTotal').textContent = String(totalCount);
+
+      if (!latestAccounts.length) {
+        roster.innerHTML = '<div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>';
+        return;
+      }
       if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
-      box.innerHTML = latestAccounts.map(a => `<div class="roster-item ${a.phone === selectedPhone ? 'sel' : ''}" onclick="selectPhone('${a.phone}')"><span>+${a.phone}</span><span class="chip ${a.status === 'Online' ? 'ok' : 'err'}">${a.status === 'Online' ? 'ON' : 'OFF'}</span></div>`).join('');
+      roster.innerHTML = latestAccounts.map((acc) => {
+        const isOn = acc.status === 'Online';
+        const isSel = acc.phone === selectedPhone;
+        return `<div class="roster-cell ${isSel ? 'selected' : ''}" data-phone="${acc.phone}">
+          <span>+${acc.phone}</span>
+          <span class="chip ${isOn ? 'ok' : 'err'}">${isOn ? 'ON' : 'OFF'}</span>
+        </div>`;
+      }).join('');
+
+      roster.querySelectorAll('.roster-cell[data-phone]').forEach((el) => {
+        el.addEventListener('click', () => {
+          selectedPhone = el.dataset.phone;
+          document.getElementById('pairPhone').value = selectedPhone;
+          renderRoster();
+        });
+      });
     }
-    function selectPhone(p) { selectedPhone = p; document.getElementById('pairPhone').value = p; renderRoster(); }
+
+    async function doLogin() {
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      document.getElementById('loginError').textContent = '';
+      sealWrap.classList.add('boost');
+
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user, pass })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        sealWrap.classList.remove('boost');
+        gateCard.classList.remove('shake');
+        void gateCard.offsetWidth;
+        gateCard.classList.add('shake');
+        document.getElementById('loginError').textContent = data.error || 'Access denied';
+        return;
+      }
+      authToken = data.token;
+      localStorage.setItem('levi_sokyoku_token', authToken);
+      applyPremium(Boolean(data.user?.premium));
+      gateCard.classList.add('unlocking');
+      setTimeout(() => {
+        gateCard.classList.remove('unlocking');
+        playBreach('LEVI SŌKYOKU', 'Seal Shattered • Opening Command Deck', () => connectSocket());
+      }, 260);
+    }
+
+    async function doLogout() {
+      showToast('Exiting Command Deck', 'warn');
+      if (authToken) {
+        await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
+      }
+      authToken = '';
+      localStorage.removeItem('levi_sokyoku_token');
+      applyPremium(false);
+      if (socket) socket.disconnect();
+      document.getElementById('mainShell').classList.add('hidden');
+      document.getElementById('loginGate').classList.remove('hidden');
+    }
 
     function connectSocket() {
       document.getElementById('loginGate').classList.add('hidden');
       document.getElementById('mainShell').classList.remove('hidden');
+      requestAnimationFrame(positionSlider);
       if (socket) socket.disconnect();
+
       socket = io({ auth: { token: authToken } });
       socket.on('connect_error', () => doLogout());
-      socket.on('premium_status', ({ premium }) => setPremiumUI(premium));
-      socket.on('groups_update', (g) => { latestGroups = Array.isArray(g) ? g : []; renderGroups(document.getElementById('gcGroupSelect').value); });
-      socket.on('pairing_code', ({ phone, code }) => { const b = document.getElementById('pairBox'); b.textContent = `+${phone}: ${code}`; b.classList.add('show'); toast('Pair Code Ready'); });
-      socket.on('log', ({ msg }) => { const d = document.createElement('div'); d.textContent = msg; consoleBox.appendChild(d); consoleBox.scrollTop = consoleBox.scrollHeight; });
-      socket.on('status_update', (s) => {
-        latestAccounts = Array.isArray(s.accounts) ? s.accounts : []; currentCount = Number(s.msgCounter || 0);
-        document.getElementById('activeLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Offline';
-        document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`; document.getElementById('countChip').textContent = `Count ${currentCount}`;
-        const gcChip = document.getElementById('gcChip'); gcChip.textContent = s.gcRunning ? 'ACTIVE' : 'IDLE'; gcChip.className = `chip ${s.gcRunning ? 'ok' : ''}`;
-        if (typeof s.countEnabled === 'boolean') document.getElementById('countEnabled').checked = s.countEnabled;
-        if (s.countStyle && document.activeElement !== document.getElementById('countStyle')) document.getElementById('countStyle').value = s.countStyle;
-        renderRoster(); renderGroups(s.gcSelectedJid || document.getElementById('gcGroupSelect').value); syncPreview();
+      socket.on('premium_status', ({ premium }) => applyPremium(premium));
+      socket.on('groups_update', (groups) => {
+        latestGroups = Array.isArray(groups) ? groups : [];
+        renderGroups(document.getElementById('gcGroupSelect').value);
+      });
+
+      socket.on('pairing_code', (payload) => {
+        const box = document.getElementById('pairingBox');
+        const code = typeof payload === 'string' ? payload : payload?.code;
+        const phone = typeof payload === 'object' ? payload?.phone : '';
+        box.classList.remove('reveal');
+        void box.offsetWidth;
+        box.textContent = phone ? `+${phone}: ${code}` : code;
+        box.classList.add('reveal');
+        pulseSurface('pairSurface', 'engage-pulse');
+        showToast(`Pair Code Ready${phone ? ' • +' + phone : ''}`, 'go');
+      });
+
+      socket.on('log', ({ type, msg }) => appendLog(type, msg));
+
+      socket.on('status_update', (state) => {
+        latestAccounts = Array.isArray(state.accounts) ? state.accounts : [];
+        const onlineCount = Number(state.onlineCount || 0);
+        const offlineCount = Number(state.offlineCount || 0);
+        const online = onlineCount > 0;
+
+        const connChip = document.getElementById('connChip');
+        connChip.textContent = online ? 'Online' : 'Offline';
+        connChip.className = `chip ${online ? 'ok' : 'err'}`;
+
+        document.getElementById('activeNumLabel').textContent =
+          onlineCount ? `${onlineCount} Online` : 'Not Connected';
+        document.getElementById('onChip').textContent = `Online ${onlineCount}`;
+        document.getElementById('offChip').textContent = `Offline ${offlineCount}`;
+        document.getElementById('linesChip').textContent = `Lines ${state.lineCount}`;
+        document.getElementById('loadedLinesSub').textContent = `${state.lineCount} lines loaded`;
+
+        const nextCount = Number(state.msgCounter || 0);
+        if (nextCount !== currentCount) hitChip('countChip');
+        currentCount = nextCount;
+        document.getElementById('countChip').textContent = `Count ${currentCount}`;
+
+        if (typeof state.countEnabled === 'boolean') document.getElementById('countEnabled').checked = state.countEnabled;
+        if (state.countStyle && document.activeElement !== document.getElementById('countStyle')) {
+          document.getElementById('countStyle').value = state.countStyle;
+        }
+
+        const gcChip = document.getElementById('gcStateChip');
+        gcChip.textContent = state.gcRunning ? 'ACTIVE' : 'IDLE';
+        gcChip.className = `chip ${state.gcRunning ? 'ok' : ''}`;
+
+        const dmChip = document.getElementById('dmStateChip');
+        dmChip.textContent = state.dmRunning ? 'ACTIVE' : 'IDLE';
+        dmChip.className = `chip ${state.dmRunning ? 'ok' : ''}`;
+
+        renderRoster();
+        renderGroups(state.gcSelectedJid || document.getElementById('gcGroupSelect').value);
+        syncPreviews();
       });
     }
 
-    function pairBot() { socket.emit('pair_bot', { phone: document.getElementById('pairPhone').value.trim() }); }
-    function logoutSelected() { socket.emit('logout_bot', { phone: selectedPhone }); }
-    function refreshGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); }
+    function pairBot() {
+      const phone = document.getElementById('pairPhone').value.trim();
+      pulseSurface('pairSurface', 'engage-pulse');
+      showToast('Forging Pair Code...', 'warn');
+      socket.emit('pair_bot', { phone });
+    }
+    function logoutBot() {
+      const phone = document.getElementById('pairPhone').value.trim() || selectedPhone;
+      socket.emit('logout_bot', { phone });
+      document.getElementById('pairingBox').className = 'pair-code';
+      pulseSurface('pairSurface', 'halt-pulse');
+      showToast('Session Unlinked', 'warn');
+    }
+    function refreshGroups() {
+      socket.emit('refresh_groups', { senderPhone: selectedPhone });
+      showToast('Syncing Groups...', 'warn');
+    }
     function uploadLines() {
-      const f = document.getElementById('txtFile').files[0]; if (!f) return;
-      document.getElementById('fileNameLabel').textContent = f.name;
-      const r = new FileReader();
-      r.onload = (e) => { cachedLines = String(e.target.result || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); socket.emit('upload_lines', { lines: cachedLines }); };
-      r.readAsText(f);
+      const file = document.getElementById('txtFile').files[0];
+      if (!file) {
+        pulseSurface('linesSurface', 'halt-pulse');
+        return appendLog('error', '[UI] Select .txt file.');
+      }
+      document.getElementById('fileNameLabel').textContent = file.name;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        cachedLines = String(e.target.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        socket.emit('upload_lines', { lines: cachedLines });
+        pulseSurface('linesSurface', 'engage-pulse');
+        hitChip('linesChip');
+        showToast(`Loaded ${cachedLines.length} Lines`, 'go');
+      };
+      reader.readAsText(file);
     }
-    function saveCount(reset) { socket.emit('update_count_config', { enabled: document.getElementById('countEnabled').checked, style: document.getElementById('countStyle').value.trim() || '(count)', reset }); }
-    function updateGcDelay() { socket.emit('update_gc_delay', { delayMs: document.getElementById('gcDelay').value }); }
-    function startGc(withTags = false) {
-      socket.emit('start_gc_loop', {
-        senderPhone: selectedPhone, groupJid: document.getElementById('gcGroupSelect').value,
-        tagNumbers: withTags && isPremium ? document.getElementById('gcTags').value : '',
-        topNameEnabled: document.getElementById('gcTopOn').checked, topName: document.getElementById('gcTopName').value.trim(),
-        bottomNameEnabled: document.getElementById('gcBottomOn').checked, bottomName: document.getElementById('gcBottomName').value.trim(),
-        delayMs: document.getElementById('gcDelay').value, lines: cachedLines
+    function saveCountConfig(reset) {
+      socket.emit('update_count_config', {
+        enabled: document.getElementById('countEnabled').checked,
+        style: document.getElementById('countStyle').value.trim() || '(count)',
+        reset
       });
+      pulseSurface('linesSurface', 'engage-pulse');
+      hitChip('countChip');
+      showToast(reset ? 'Counter Reset' : 'Counter Saved', 'go');
     }
-    function stopGc() { socket.emit('stop_gc_loop'); }
-    function startDm() { socket.emit('start_dm_loop', { senderPhone: selectedPhone, dmNumbers: document.getElementById('dmNumbers').value, delayMs: document.getElementById('dmDelay').value, lines: cachedLines }); }
-    function stopDm() { socket.emit('stop_dm_loop'); }
-    function sendSlide() { socket.emit('send_slide_swipe', { senderPhone: selectedPhone, targetJid: document.getElementById('slideTarget').value.trim(), count: document.getElementById('slideCount').value }); }
-    function loadAudioFile(e) { const f = e.target.files?.[0]; if (!f) return; const p = document.getElementById('bgmPlayer'); p.src = URL.createObjectURL(f); p.play().catch(() => {}); }
-    function loadAudioUrl() { const u = document.getElementById('audioUrl').value.trim(); if (!u) return; const p = document.getElementById('bgmPlayer'); p.src = u; p.play().catch(() => {}); }
+    function startGc() {
+      const topOn = document.getElementById('gcTopNameEnabled').checked;
+      socket.emit('start_gc_loop', {
+        senderPhone: selectedPhone,
+        groupJid: document.getElementById('gcGroupSelect').value,
+        tagNumbers: isPremium ? document.getElementById('gcTags').value.trim() : '',
+        topNameEnabled: topOn,
+        topName: document.getElementById('gcTargetName').value.trim(),
+        bottomNameEnabled: topOn,
+        bottomName: document.getElementById('gcBottomName').value.trim(),
+        delayMs: document.getElementById('gcDelay').value,
+        lines: cachedLines
+      });
+      pulseSurface('gcSurface', 'engage-pulse');
+      showToast('Group Matrix Engaged', 'go');
+    }
+    function updateGcName() {
+      const topOn = document.getElementById('gcTopNameEnabled').checked;
+      socket.emit('update_gc_names', {
+        topNameEnabled: topOn,
+        topName: document.getElementById('gcTargetName').value.trim(),
+        bottomNameEnabled: topOn,
+        bottomName: document.getElementById('gcBottomName').value.trim()
+      });
+      pulseSurface('gcSurface', 'engage-pulse');
+      showToast('Name Frame Applied', 'go');
+    }
+    function updateGcDelay() {
+      socket.emit('update_gc_delay', { delayMs: document.getElementById('gcDelay').value });
+      pulseSurface('gcSurface', 'engage-pulse');
+      showToast('GC Delay Updated', 'go');
+    }
+    function stopGc() {
+      socket.emit('stop_gc_loop');
+      pulseSurface('gcSurface', 'halt-pulse');
+      showToast('Group Matrix Halted', 'warn');
+    }
+    function startDm() {
+      socket.emit('start_dm_loop', {
+        senderPhone: selectedPhone,
+        dmNumbers: document.getElementById('dmNumbers').value.trim(),
+        topNameEnabled: document.getElementById('dmTopNameEnabled').checked,
+        topName: document.getElementById('dmTargetName').value.trim(),
+        delayMs: document.getElementById('dmDelay').value,
+        lines: cachedLines
+      });
+      pulseSurface('dmSurface', 'engage-pulse');
+      showToast('Direct Feed Engaged', 'go');
+    }
+    function updateDmName() {
+      socket.emit('update_dm_target_name', {
+        topNameEnabled: document.getElementById('dmTopNameEnabled').checked,
+        targetName: document.getElementById('dmTargetName').value.trim()
+      });
+      pulseSurface('dmSurface', 'engage-pulse');
+      showToast('DM Name Applied', 'go');
+    }
+    function updateDmDelay() {
+      socket.emit('update_dm_delay', { delayMs: document.getElementById('dmDelay').value });
+      pulseSurface('dmSurface', 'engage-pulse');
+      showToast('DM Delay Updated', 'go');
+    }
+    function stopDm() {
+      socket.emit('stop_dm_loop');
+      pulseSurface('dmSurface', 'halt-pulse');
+      showToast('Direct Feed Halted', 'warn');
+    }
+    function sendSlide() {
+      socket.emit('send_slide_swipe', {
+        senderPhone: selectedPhone,
+        targetJid: document.getElementById('slideTarget').value.trim(),
+        count: document.getElementById('slideCount').value
+      });
+      showToast('Slide Triggered', 'go');
+    }
+    function loadAudioFile(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const p = document.getElementById('bgmPlayer');
+      p.src = URL.createObjectURL(f);
+      p.play().catch(() => {});
+    }
+    function loadAudioUrl() {
+      const url = document.getElementById('audioUrl').value.trim();
+      if (!url) return;
+      const p = document.getElementById('bgmPlayer');
+      p.src = url;
+      p.play().catch(() => {});
+    }
 
-    syncPreview();
+    syncPreviews();
     if (authToken) connectSocket();
   </script>
 </body>
