@@ -76,13 +76,6 @@ function formatCountStyle(style, countVal) {
   return `${tpl} ${countVal}`;
 }
 
-/**
- * Exact Top / Bottom Name layout (no sandwich):
- * - topName only  -> topName -> tags -> line -> count
- * - bottomName    -> tags -> line -> bottomName -> count
- * - both          -> topName -> tags -> line -> bottomName -> count
- * - neither       -> tags -> line -> count
- */
 function formatOutgoingText({
   tagText,
   topNameEnabled,
@@ -160,7 +153,7 @@ function seedDefaultAdminIfEmpty() {
     username: defaultUser,
     passwordHash: hashPassword(defaultPass),
     role: 'admin',
-    premium: true,
+    premium: false,
     createdAt: new Date().toISOString()
   });
   saveUsers(users);
@@ -402,11 +395,7 @@ function broadcastUserState(userId) {
     gcTopName: rt.gcJob?.topName ?? rt.gcTopName ?? '',
     gcBottomName: rt.gcJob?.bottomName ?? rt.gcBottomName ?? '',
     gcTopNameEnabled: Boolean(rt.gcJob?.topNameEnabled ?? rt.gcTopNameEnabled),
-    gcBottomNameEnabled: Boolean(rt.gcJob?.bottomNameEnabled ?? rt.gcBottomNameEnabled),
-    dmTopName: rt.dmJob?.topName ?? rt.dmTopName ?? '',
-    dmBottomName: rt.dmJob?.bottomName ?? rt.dmBottomName ?? '',
-    dmTopNameEnabled: Boolean(rt.dmJob?.topNameEnabled ?? rt.dmTopNameEnabled),
-    dmBottomNameEnabled: Boolean(rt.dmJob?.bottomNameEnabled ?? rt.dmBottomNameEnabled)
+    gcBottomNameEnabled: Boolean(rt.gcJob?.bottomNameEnabled ?? rt.gcBottomNameEnabled)
   });
   io.to(`user:${rt.userId}`).emit('groups_update', rt.groups);
 }
@@ -479,7 +468,7 @@ app.post('/api/login', (req, res) => {
 app.post('/api/premium/unlock', requireAuth, (req, res) => {
   const key = String(req.body?.key || '').trim();
   if (!key || key !== PREMIUM_KEY) {
-    return res.status(403).json({ ok: false, error: 'Invalid PREMIUM ACCESS password' });
+    return res.status(403).json({ ok: false, error: 'Wrong PREMIUM ACCESS password' });
   }
   setUserPremium(req.user.userId, true);
   req.user.premium = true;
@@ -865,21 +854,6 @@ io.on('connection', (socket) => {
     emitUserLog(userId, 'success', `[GC START +${sender.phone}] ${selectedJid} | Delay: ${customMs}ms`);
   });
 
-  socket.on('update_gc_names', ({ topName, bottomName, topNameEnabled, bottomNameEnabled }) => {
-    if (typeof topName === 'string') rt.gcTopName = topName.trim();
-    if (typeof bottomName === 'string') rt.gcBottomName = bottomName.trim();
-    if (typeof topNameEnabled === 'boolean') rt.gcTopNameEnabled = topNameEnabled;
-    if (typeof bottomNameEnabled === 'boolean') rt.gcBottomNameEnabled = bottomNameEnabled;
-    if (rt.gcJob?.active) {
-      rt.gcJob.topName = rt.gcTopName;
-      rt.gcJob.bottomName = rt.gcBottomName;
-      rt.gcJob.topNameEnabled = rt.gcTopNameEnabled;
-      rt.gcJob.bottomNameEnabled = rt.gcBottomNameEnabled;
-    }
-    saveUserState(rt);
-    broadcastUserState(userId);
-  });
-
   socket.on('update_gc_delay', ({ delayMs }) => {
     const customMs = parseCustomDelayMs(delayMs, 5000);
     rt.gcDelayMs = customMs;
@@ -895,16 +869,7 @@ io.on('connection', (socket) => {
     broadcastUserState(userId);
   });
 
-  socket.on('start_dm_loop', ({
-    senderPhone,
-    dmNumbers,
-    topName,
-    bottomName,
-    topNameEnabled,
-    bottomNameEnabled,
-    delayMs,
-    lines
-  }) => {
+  socket.on('start_dm_loop', ({ senderPhone, dmNumbers, delayMs, lines }) => {
     if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Direct Feed requires PREMIUM ACCESS.');
     if (Array.isArray(lines) && lines.length) {
       rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
@@ -924,20 +889,16 @@ io.on('connection', (socket) => {
       active: true,
       senderPhone: sender.phone,
       dmJids: cleanNumbers.map((n) => `${n}@s.whatsapp.net`),
-      topName: String(topName || '').trim(),
-      bottomName: String(bottomName || '').trim(),
-      topNameEnabled: Boolean(topNameEnabled),
-      bottomNameEnabled: Boolean(bottomNameEnabled),
+      topName: rt.gcTopName,
+      bottomName: rt.gcBottomName,
+      topNameEnabled: rt.gcTopNameEnabled,
+      bottomNameEnabled: rt.gcBottomNameEnabled,
       delayMs: customMs,
       lineIndex: 0,
       targetIndex: 0,
       timer: null,
       busy: false
     };
-    rt.dmTopName = rt.dmJob.topName;
-    rt.dmBottomName = rt.dmJob.bottomName;
-    rt.dmTopNameEnabled = rt.dmJob.topNameEnabled;
-    rt.dmBottomNameEnabled = rt.dmJob.bottomNameEnabled;
     rt.dmDelayMs = customMs;
     saveUserState(rt);
     broadcastUserState(userId);
@@ -965,10 +926,10 @@ io.on('connection', (socket) => {
       rt.msgCounter += 1;
       const body = formatOutgoingText({
         tagText: '',
-        topNameEnabled: rt.dmTopNameEnabled,
-        topName: rt.dmTopName,
-        bottomNameEnabled: rt.dmBottomNameEnabled,
-        bottomName: rt.dmBottomName,
+        topNameEnabled: rt.gcTopNameEnabled,
+        topName: rt.gcTopName,
+        bottomNameEnabled: rt.gcBottomNameEnabled,
+        bottomName: rt.gcBottomName,
         lineText: pool[(rt.msgCounter - 1) % pool.length],
         countEnabled: rt.countEnabled,
         countStyle: rt.countStyle,
