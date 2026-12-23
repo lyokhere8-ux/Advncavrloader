@@ -10,26 +10,26 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --bg: #04070d;
-      --card: rgba(10, 16, 28, 0.86);
-      --card-2: rgba(16, 25, 43, 0.92);
-      --line: rgba(56, 189, 248, 0.22);
-      --primary: #38bdf8;
-      --accent: #f59e0b;
-      --aura: #818cf8;
-      --text: #f0f9ff;
-      --muted: #8ca3c4;
+      --bg: #05080b;
+      --panel: rgba(9, 16, 20, 0.86);
+      --panel-2: rgba(15, 27, 33, 0.92);
+      --line: rgba(16, 185, 129, 0.25);
+      --primary: #10b981;
+      --gold: #eab308;
+      --aura: #34d399;
+      --text: #ecfdf5;
+      --muted: #86a39a;
       --ok: #34d399;
       --err: #fb7185;
     }
 
     body.premium-mode {
-      --bg: #05040d;
-      --card: rgba(14, 11, 28, 0.84);
-      --card-2: rgba(24, 18, 46, 0.9);
-      --line: rgba(245, 158, 11, 0.34);
-      --primary: #fbbf24;
-      --accent: #38bdf8;
+      --bg: #06050d;
+      --panel: rgba(15, 12, 28, 0.84);
+      --panel-2: rgba(25, 20, 46, 0.92);
+      --line: rgba(234, 179, 8, 0.38);
+      --primary: #eab308;
+      --gold: #34d399;
       --aura: #a855f7;
     }
 
@@ -37,310 +37,268 @@
 
     body {
       background:
-        radial-gradient(ellipse 85% 48% at 50% -10%, rgba(56, 189, 248, 0.18), transparent 68%),
-        radial-gradient(circle at 90% 18%, rgba(245, 158, 11, 0.10), transparent 45%),
+        radial-gradient(ellipse 85% 45% at 50% -12%, rgba(16, 185, 129, 0.2), transparent 68%),
+        radial-gradient(circle at 85% 20%, rgba(234, 179, 8, 0.1), transparent 45%),
         var(--bg);
       color: var(--text);
       font-family: 'Space Grotesk', system-ui, sans-serif;
       min-height: 100vh;
       overflow-x: hidden;
-      transition: background 0.5s ease;
+      transition: background 0.55s ease;
     }
 
-    /* Ambient layers (Normal + Aizen Premium) */
+    /* Aizen / Urahara Spiritual Pressure Canvas + Media */
     .bg-stage { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-    .aizen-video {
+    .bg-video {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-      opacity: 0; filter: contrast(1.2) saturate(1.25) brightness(0.42);
-      transition: opacity 0.6s ease; display: none;
+      opacity: 0; filter: contrast(1.18) saturate(1.2) brightness(0.42); display: none; transition: opacity 0.6s ease;
     }
-    body.premium-mode .aizen-video.ready { display: block; opacity: 0.42; }
+    body.premium-mode .bg-video.ready { display: block; opacity: 0.38; }
+    #reiatsuCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-    .hogyoku-halo {
-      position: absolute; left: 50%; top: 50%; width: 680px; height: 680px;
-      transform: translate(-50%, -50%); border-radius: 50%;
-      background: radial-gradient(circle, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.08) 45%, transparent 72%);
-      filter: blur(18px); animation: haloPulse 6s ease-in-out infinite;
+    .sigil-ring {
+      width: 170px; height: 170px; margin: 0 auto 18px; position: relative; display: grid; place-items: center;
     }
-    body.premium-mode .hogyoku-halo {
-      width: 860px; height: 860px;
-      background:
-        conic-gradient(from 0deg, rgba(245, 158, 11, 0.24), rgba(168, 85, 247, 0.26), rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.24));
-      animation: haloSpin 14s linear infinite;
+    .sigil-ring span {
+      position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--primary);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.28);
     }
-    @keyframes haloPulse { 0%,100% { transform: translate(-50%,-50%) scale(0.92); opacity: 0.65; } 50% { transform: translate(-50%,-50%) scale(1.08); opacity: 1; } }
-    @keyframes haloSpin { to { transform: translate(-50%,-50%) rotate(360deg); } }
+    .sigil-ring span:nth-child(1) { animation: spinCW 16s linear infinite; border-style: dashed; }
+    .sigil-ring span:nth-child(2) { inset: 18px; border-color: var(--gold); transform: rotate(45deg); animation: spinCCW 11s linear infinite; }
+    .sigil-core {
+      width: 24px; height: 24px; transform: rotate(45deg);
+      background: linear-gradient(135deg, var(--primary), var(--gold));
+      box-shadow: 0 0 28px var(--gold); animation: corePulse 2.4s ease-in-out infinite;
+    }
+    @keyframes spinCW { to { transform: rotate(360deg); } }
+    @keyframes spinCCW { to { transform: rotate(-315deg); } }
+    @keyframes corePulse { 0%,100% { transform: rotate(45deg) scale(0.9); } 50% { transform: rotate(45deg) scale(1.18); } }
 
-    .chakra-ring {
-      position: fixed; right: -120px; bottom: -120px; width: 340px; height: 340px;
-      border-radius: 50%; border: 1px dashed rgba(56, 189, 248, 0.28);
-      pointer-events: none; z-index: 0; animation: spinSlow 24s linear infinite;
-    }
-    .chakra-ring::after {
-      content: ''; position: absolute; inset: 28px; border-radius: 50%;
-      border: 1px solid rgba(245, 158, 11, 0.25);
-    }
-    @keyframes spinSlow { to { transform: rotate(360deg); } }
-
-    .spark {
-      position: absolute; bottom: -12px; width: 4px; height: 4px; border-radius: 50%;
-      background: var(--primary); box-shadow: 0 0 12px var(--primary), 0 0 22px var(--accent);
-      opacity: 0; animation: rise var(--d, 9s) linear var(--delay, 0s) infinite;
-    }
-    @keyframes rise {
-      0% { transform: translate3d(0,0,0) scale(0.5); opacity: 0; }
-      15% { opacity: 0.9; }
-      85% { opacity: 0.45; }
-      100% { transform: translate3d(var(--x, 26px), -106vh, 0) scale(1.3); opacity: 0; }
-    }
-
-    /* Tap feedback on every surface */
-    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; overflow: hidden; }
+    /* Tap Ripple */
+    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
     .tap-ripple {
-      position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
-      border: 2px solid var(--primary); box-shadow: 0 0 18px var(--accent);
-      animation: rippleOut 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+      border: 2px solid var(--primary); box-shadow: 0 0 20px var(--gold);
+      animation: ripple 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    @keyframes rippleOut { 0% { transform: scale(0.2); opacity: 0.95; } 100% { transform: scale(3.6); opacity: 0; } }
+    @keyframes ripple { 0% { transform: scale(0.2); opacity: 0.95; } 100% { transform: scale(3.8); opacity: 0; } }
 
-    /* Bleach Bankai / Slash transition when tapping Zanpakuto */
-    .bankai-slash {
-      position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
-      background: radial-gradient(circle, rgba(245, 158, 11, 0.24), rgba(4, 7, 13, 0.95) 70%);
-      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    /* Zanpakuto Slash + Urahara Bankai Entrance */
+    .slash-overlay {
+      position: fixed; inset: 0; z-index: 140; display: none; place-items: center;
+      background: radial-gradient(circle, rgba(234, 179, 8, 0.22), rgba(5, 8, 11, 0.96) 72%);
+      backdrop-filter: blur(8px);
     }
-    .bankai-slash.active { opacity: 1; pointer-events: all; }
-    .blade-line {
-      position: absolute; left: -25%; right: -25%; height: 3px;
-      background: linear-gradient(90deg, transparent, var(--primary), #fff, var(--accent), transparent);
-      box-shadow: 0 0 28px var(--accent), 0 0 60px var(--primary);
-      animation: slashSweep 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .slash-overlay.show { display: grid; }
+    .slash-beam {
+      position: absolute; left: -30%; right: -30%; height: 4px;
+      background: linear-gradient(90deg, transparent, var(--primary), #fff, var(--gold), transparent);
+      box-shadow: 0 0 32px var(--gold), 0 0 70px var(--primary);
+      animation: beamSweep 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    @keyframes slashSweep {
-      0% { transform: scaleX(0.05) rotate(-14deg); opacity: 0; }
-      35% { transform: scaleX(1.15) rotate(-2deg); opacity: 1; }
-      100% { transform: scaleX(1.5) rotate(0deg); opacity: 0; }
+    @keyframes beamSweep {
+      0% { transform: scaleX(0.05) rotate(-18deg); opacity: 0; }
+      35% { transform: scaleX(1.2) rotate(-3deg); opacity: 1; }
+      100% { transform: scaleX(1.6) rotate(0deg); opacity: 0; }
     }
-    .bankai-label {
-      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.28em;
-      font-size: clamp(1.3rem, 4.5vw, 2.2rem);
-      background: linear-gradient(90deg, #fff, var(--primary), var(--accent));
+    .slash-title {
+      font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.26em;
+      font-size: clamp(1.2rem, 4.5vw, 2.2rem); text-align: center; padding: 0 18px;
+      background: linear-gradient(90deg, #fff, var(--gold), var(--primary));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      animation: titleGlow 0.9s ease-in-out infinite alternate;
+      animation: glowText 0.85s ease-in-out infinite alternate;
     }
-    @keyframes titleGlow { from { filter: drop-shadow(0 0 6px var(--primary)); } to { filter: drop-shadow(0 0 24px var(--accent)); } }
+    @keyframes glowText { from { filter: drop-shadow(0 0 8px var(--primary)); } to { filter: drop-shadow(0 0 28px var(--gold)); } }
 
-    /* Toast */
     .toast {
-      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -160%); z-index: 140;
-      padding: 10px 20px; border-radius: 999px; background: var(--card-2);
-      border: 1px solid var(--primary); color: var(--text); font-size: 0.76rem; font-weight: 700;
-      letter-spacing: 0.14em; text-transform: uppercase; opacity: 0; transition: 0.28s;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -160%); z-index: 160;
+      padding: 10px 20px; border-radius: 999px; background: var(--panel-2);
+      border: 1px solid var(--gold); color: var(--text); font-size: 0.76rem; font-weight: 700;
+      letter-spacing: 0.14em; text-transform: uppercase; opacity: 0; transition: 0.26s;
     }
     .toast.show { transform: translate(-50%, 0); opacity: 1; }
 
-    /* Typography animation */
-    .brand-font {
+    .brand-title {
       font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.18em;
-      background: linear-gradient(90deg, var(--primary), #fff, var(--accent), var(--primary));
+      background: linear-gradient(90deg, var(--primary), #fff, var(--gold), var(--primary));
       background-size: 220% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      animation: textShift 5s linear infinite;
+      animation: flowText 5s linear infinite;
     }
-    @keyframes textShift { to { background-position: 220% center; } }
+    @keyframes flowText { to { background-position: 220% center; } }
 
     /* Auth Gate */
     .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     .gate-card {
-      width: 100%; max-width: 420px; background: var(--card); backdrop-filter: blur(14px);
+      width: 100%; max-width: 420px; background: var(--panel); backdrop-filter: blur(14px);
       border: 1px solid var(--line); border-top: 2px solid var(--primary); border-radius: 26px;
-      padding: 30px 26px; box-shadow: 0 28px 80px rgba(0,0,0,0.75);
+      padding: 28px 24px; box-shadow: 0 28px 80px rgba(0,0,0,0.78);
     }
 
     .shell { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 20px 16px 64px; }
     .topbar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
-      padding: 16px 20px; background: var(--card); backdrop-filter: blur(14px);
-      border: 1px solid var(--line); border-radius: 22px; margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 15px 20px; background: var(--panel); backdrop-filter: blur(14px);
+      border: 1px solid var(--line); border-radius: 22px; margin-bottom: 16px;
     }
-    .metrics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .chip { padding: 7px 13px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--card-2); border: 1px solid var(--line); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .chip { padding: 7px 13px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--panel-2); border: 1px solid var(--line); }
     .chip.ok { color: var(--ok); border-color: rgba(52,211,153,0.45); }
     .chip.err { color: var(--err); border-color: rgba(251,113,133,0.45); }
 
-    /* Nav bar + Zanpakuto (Katana) Premium Trigger */
-    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-    .tabs { display: flex; gap: 8px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+    .nav-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
     .tab-btn {
       background: transparent; color: var(--muted); border: none; border-radius: 999px;
-      padding: 10px 20px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+      padding: 9px 16px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer;
     }
-    .tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #04070d; }
+    .tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--gold)); color: #05080b; }
 
-    .zanpakuto-btn {
+    .zanpakuto-trigger {
       display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
-      background: linear-gradient(135deg, rgba(16,25,43,0.95), rgba(34,21,58,0.95));
-      border: 1px solid var(--accent); color: var(--text); font-family: 'Cinzel', serif; font-weight: 700;
-      font-size: 0.78rem; letter-spacing: 0.14em; cursor: pointer;
-      box-shadow: 0 0 24px rgba(245,158,11,0.22); transition: transform 0.18s, box-shadow 0.25s;
+      background: var(--panel-2); border: 1px solid var(--gold); color: var(--text);
+      font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.76rem; letter-spacing: 0.14em; cursor: pointer;
+      box-shadow: 0 0 26px rgba(234,179,8,0.22); transition: transform 0.2s, box-shadow 0.25s;
     }
-    .zanpakuto-btn:hover { transform: translateY(-2px); box-shadow: 0 0 34px rgba(56,189,248,0.45); }
-    .zanpakuto-btn svg { width: 22px; height: 22px; }
+    .zanpakuto-trigger:hover { transform: translateY(-2px); box-shadow: 0 0 36px rgba(16,185,129,0.45); }
 
-    /* Cards & Spacing */
     .pane { display: none; }
-    .pane.active { display: block; animation: riseCard 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-    @keyframes riseCard { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    .pane.active { display: block; animation: cardIn 0.34s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 
     .card {
-      background: var(--card); backdrop-filter: blur(14px); border: 1px solid var(--line);
-      border-radius: 22px; padding: 22px; margin-bottom: 18px;
-      transition: transform 0.2s, border-color 0.25s, box-shadow 0.25s;
+      background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--line);
+      border-radius: 22px; padding: 22px; margin-bottom: 16px;
     }
-    .card:active { transform: scale(0.992); }
-    body.premium-mode .card { box-shadow: 0 0 36px rgba(168, 85, 247, 0.14), inset 0 0 24px rgba(245, 158, 11, 0.05); }
-
-    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    .card-title { font-family: 'Cinzel', serif; font-size: 0.88rem; font-weight: 900; letter-spacing: 0.16em; color: var(--primary); }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
-    .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
-    .kpi { background: rgba(4,7,13,0.75); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; }
-    .kpi-v { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+    body.premium-mode .card { box-shadow: 0 0 38px rgba(168,85,247,0.14), inset 0 0 24px rgba(234,179,8,0.06); }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .card-title { font-family: 'Cinzel', serif; font-size: 0.86rem; font-weight: 900; letter-spacing: 0.16em; color: var(--primary); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .kpi-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: rgba(5,8,11,0.75); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; }
+    .kpi-v { font-size: 1.35rem; font-weight: 700; color: var(--gold); }
     .kpi-l { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
 
-    .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 7px; }
+    .field { margin-bottom: 12px; }
     input[type="text"], input[type="password"], input[type="number"], select, textarea {
-      width: 100%; background: rgba(4,7,13,0.82); border: 1px solid var(--line); border-radius: 14px;
+      width: 100%; background: rgba(5,8,11,0.82); border: 1px solid var(--line); border-radius: 14px;
       color: var(--text); padding: 11px 14px; font-size: 0.9rem; outline: none; transition: 0.2s;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(56,189,248,0.16); }
-    textarea { min-height: 82px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(16,185,129,0.16); }
+    textarea { min-height: 78px; resize: vertical; }
 
-    /* Dropzone for .txt file */
     .dropzone {
-      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 6px; padding: 18px; border: 1.5px dashed var(--line); border-radius: 16px;
-      background: rgba(4,7,13,0.68); cursor: pointer; text-align: center; transition: 0.2s;
+      display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px;
+      border: 1.5px dashed var(--line); border-radius: 16px; background: rgba(5,8,11,0.68); cursor: pointer;
     }
-    .dropzone:hover { border-color: var(--primary); box-shadow: 0 0 22px rgba(56,189,248,0.16); }
+    .dropzone:hover { border-color: var(--gold); }
     .dropzone input { display: none; }
-    .dropzone-name { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--accent); }
+    .drop-file { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--gold); }
 
-    /* Custom Toggle Switch (NO blue browser checkbox) */
-    .toggle-row {
+    /* Custom Switch (NO blue checkbox) */
+    .toggle {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 15px; border-radius: 14px; background: rgba(4,7,13,0.72);
+      padding: 12px 15px; border-radius: 14px; background: rgba(5,8,11,0.72);
       border: 1px solid var(--line); cursor: pointer; margin-bottom: 12px; user-select: none;
     }
-    .toggle-row input { position: absolute; opacity: 0; pointer-events: none; }
-    .switch-pill {
+    .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+    .pill {
       position: relative; width: 48px; height: 26px; border-radius: 999px;
-      background: rgba(140,163,196,0.22); border: 1px solid var(--line); transition: 0.25s;
+      background: rgba(134,163,154,0.24); border: 1px solid var(--line); transition: 0.25s;
     }
-    .switch-pill::after {
+    .pill::after {
       content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
       border-radius: 50%; background: var(--muted); transition: 0.25s;
     }
-    .toggle-row input:checked + .switch-pill {
-      background: linear-gradient(135deg, var(--primary), var(--accent)); border-color: transparent;
-      box-shadow: 0 0 16px rgba(56,189,248,0.45);
-    }
-    .toggle-row input:checked + .switch-pill::after { transform: translateX(22px); background: #04070d; }
+    .toggle input:checked + .pill { background: linear-gradient(135deg, var(--primary), var(--gold)); border-color: transparent; }
+    .toggle input:checked + .pill::after { transform: translateX(22px); background: #05080b; }
 
     .inline { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
     .btn {
       border: none; border-radius: 14px; padding: 11px 18px; font-size: 0.78rem; font-weight: 700;
-      letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: transform 0.15s, filter 0.2s;
+      letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: transform 0.15s;
     }
     .btn:active { transform: scale(0.95); }
-    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #04070d; }
-    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--line); }
-    .btn-go { background: linear-gradient(135deg, #059669, #34d399); color: #04070d; }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--gold)); color: #05080b; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+    .btn-go { background: linear-gradient(135deg, #059669, #34d399); color: #05080b; }
     .btn-stop { background: rgba(251,113,133,0.16); color: var(--err); border: 1px solid rgba(251,113,133,0.4); }
-    .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
     .preview {
-      margin-top: 14px; padding: 16px; border-radius: 16px; background: rgba(4,7,13,0.88);
-      border-left: 3px solid var(--accent); font-family: 'JetBrains Mono', monospace;
-      font-size: 0.84rem; white-space: pre-line; color: var(--text);
+      margin-top: 12px; padding: 15px; border-radius: 16px; background: rgba(5,8,11,0.88);
+      border-left: 3px solid var(--gold); font-family: 'JetBrains Mono', monospace; font-size: 0.84rem; white-space: pre-line;
     }
     .pair-box {
-      margin-top: 12px; padding: 13px; border-radius: 14px; border: 1px solid var(--accent);
-      background: rgba(245,158,11,0.12); text-align: center; font-family: 'JetBrains Mono', monospace;
-      font-size: 1.15rem; font-weight: 700; color: var(--accent); display: none;
+      margin-top: 12px; padding: 13px; border-radius: 14px; border: 1px solid var(--gold);
+      background: rgba(234,179,8,0.12); text-align: center; font-family: 'JetBrains Mono', monospace;
+      font-size: 1.15rem; font-weight: 700; color: var(--gold); display: none;
     }
     .pair-box.show { display: block; }
     .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
     .roster-item {
-      background: rgba(4,7,13,0.78); border: 1px solid var(--line); border-radius: 14px;
+      background: rgba(5,8,11,0.78); border: 1px solid var(--line); border-radius: 14px;
       padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer;
     }
-    .roster-item.sel { border-color: var(--accent); box-shadow: 0 0 16px rgba(245,158,11,0.22); }
+    .roster-item.sel { border-color: var(--gold); }
     .console {
-      background: rgba(4,7,13,0.9); border: 1px solid var(--line); border-radius: 16px;
+      background: rgba(5,8,11,0.92); border: 1px solid var(--line); border-radius: 16px;
       padding: 14px; height: 240px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;
     }
 
-    /* Premium Modal */
-    .modal { position: fixed; inset: 0; z-index: 130; background: rgba(3,5,10,0.84); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
+    .modal { position: fixed; inset: 0; z-index: 150; background: rgba(4,6,10,0.84); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
     .modal.open { display: grid; }
-    .modal-card { width: 100%; max-width: 400px; background: var(--card-2); border: 1px solid var(--accent); border-radius: 24px; padding: 26px; box-shadow: 0 24px 80px rgba(0,0,0,0.85); }
+    .modal-card { width: 100%; max-width: 390px; background: var(--panel-2); border: 1px solid var(--gold); border-radius: 24px; padding: 24px; }
     .err { color: var(--err); font-size: 0.82rem; margin-top: 8px; }
     .hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="bg-stage" aria-hidden="true">
-    <video id="aizenVideo" class="aizen-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
-    <div class="hogyoku-halo"></div>
-    <div id="sparksBox"></div>
+    <video id="aizenVideo" class="bg-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
+    <video id="uraharaVideo" class="bg-video" autoplay loop muted playsinline src="/assets/urahara-bankai.mp4"></video>
+    <canvas id="reiatsuCanvas"></canvas>
   </div>
-  <div class="chakra-ring" aria-hidden="true"></div>
   <div id="tapLayer" class="tap-layer" aria-hidden="true"></div>
   <div id="toast" class="toast"></div>
 
-  <!-- Bleach Slash Transition when tapping Zanpakuto -->
-  <div id="bankaiSlash" class="bankai-slash" aria-hidden="true">
-    <div class="blade-line"></div>
-    <div class="bankai-label">KYŌKA SUIGETSU</div>
+  <div id="slashOverlay" class="slash-overlay" aria-hidden="true">
+    <div class="slash-beam"></div>
+    <div id="slashTitle" class="slash-title">KYŌKA SUIGETSU</div>
   </div>
 
-  <!-- Strict Premium Password Modal -->
   <div id="premiumModal" class="modal">
     <div class="modal-card">
-      <div class="brand-font" style="font-size:1.1rem;margin-bottom:8px;">PREMIUM ACCESS</div>
+      <div class="brand-title" style="font-size:1.05rem;margin-bottom:10px;">PREMIUM SEAL</div>
       <div class="field"><input id="modalPremiumPass" type="password" placeholder="Password" /></div>
       <div class="bar">
-        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremium()">Unlock</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremium()">Break Seal</button>
         <button class="btn btn-ghost" onclick="closePremiumModal()">Close</button>
       </div>
       <div id="modalPremiumErr" class="err"></div>
     </div>
   </div>
 
-  <!-- Auth Gate -->
   <section id="loginGate" class="gate">
     <div class="gate-card">
-      <div class="brand-font" style="text-align:center;font-size:1.45rem;margin-bottom:8px;">LEVI SŌKYOKU</div>
+      <div class="sigil-ring"><span></span><span></span><div class="sigil-core"></div></div>
+      <div class="brand-title" style="text-align:center;font-size:1.45rem;margin-bottom:14px;">LEVI SŌKYOKU</div>
       <div class="field"><input id="loginUser" placeholder="Username" /></div>
       <div class="field"><input id="loginPass" type="password" placeholder="Password" /></div>
       <div class="bar">
-        <button id="authBtn" class="btn btn-primary" style="flex:1;" onclick="submitAuth()">Sign In</button>
+        <button id="authBtn" class="btn btn-primary" style="flex:1;" onclick="submitAuth()">Break Seal</button>
         <button class="btn btn-ghost" onclick="toggleAuth()"><span id="authSwitchText">Register</span></button>
       </div>
       <div id="loginErr" class="err"></div>
     </div>
   </section>
 
-  <!-- Main Shell -->
   <main id="mainShell" class="shell hidden">
     <header class="topbar">
       <div>
-        <div class="brand-font" style="font-size:1.15rem;">LEVI SŌKYOKU</div>
+        <div class="brand-title" style="font-size:1.15rem;">LEVI SŌKYOKU</div>
         <div id="activeLabel" style="font-size:0.76rem;color:var(--muted);">Offline</div>
       </div>
-      <div class="metrics">
+      <div class="chips">
         <span id="tierChip" class="chip">Normal</span>
         <span id="onChip" class="chip ok">Online 0</span>
         <span id="offChip" class="chip err">Offline 0</span>
@@ -350,28 +308,21 @@
       </div>
     </header>
 
-    <div class="nav-row">
+    <div class="nav-bar">
       <nav class="tabs">
-        <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">GC Matrix</button>
+        <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">Session &amp; GC</button>
         <button class="tab-btn hidden" id="premiumNavBtn" data-tab="premiumTab" onclick="openPremiumTab()">Premium Suite</button>
       </nav>
-
-      <!-- Zanpakuto / Katana Trigger (opens modal with Bleach animation) -->
-      <button class="zanpakuto-btn" id="zanpakutoBtn" onclick="triggerZanpakuto()">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M3 21L19 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M15 5L19 9" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M17 3L21 7" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
-        </svg>
+      <button class="zanpakuto-trigger" onclick="triggerZanpakuto()">
+        <span>⚔</span>
         <span id="zanpakutoLabel">ZANPAKUTO • PREMIUM</span>
       </button>
     </div>
 
-    <!-- NORMAL PANEL -->
     <section id="normalTab" class="pane active">
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><span class="card-title">Pair Session</span></div>
+          <div class="card-head"><span class="card-title">Multi Pair</span></div>
           <div class="field"><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
           <button class="btn btn-primary" style="width:100%;" onclick="pairBot()">Pair Code</button>
           <div id="pairBox" class="pair-box"></div>
@@ -381,15 +332,15 @@
           <div class="card-head"><span class="card-title">Script &amp; Counter</span></div>
           <div class="field">
             <label class="dropzone">
-              <span style="font-weight:700;">Drop or Tap to Select .txt</span>
-              <span id="fileNameLabel" class="dropzone-name">No file</span>
+              <span style="font-weight:700;">Select .txt Lines</span>
+              <span id="fileNameLabel" class="drop-file">No file</span>
               <input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" />
             </label>
           </div>
-          <label class="toggle-row">
-            <span>Counting</span>
+          <label class="toggle">
+            <span>Counting Mode</span>
             <input type="checkbox" id="countEnabled" checked onchange="syncPreview()" />
-            <span class="switch-pill"></span>
+            <span class="pill"></span>
           </label>
           <div class="field">
             <div class="inline">
@@ -402,10 +353,7 @@
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <span class="card-title">GC Matrix</span>
-          <span id="gcChip" class="chip">IDLE</span>
-        </div>
+        <div class="card-head"><span class="card-title">Group Matrix</span><span id="gcChip" class="chip">IDLE</span></div>
         <div class="field">
           <div class="inline">
             <select id="gcGroupSelect"><option value="">Groups</option></select>
@@ -414,18 +362,18 @@
         </div>
         <div class="grid-2">
           <div class="field">
-            <label class="toggle-row">
+            <label class="toggle">
               <span>Top Name</span>
               <input type="checkbox" id="gcTopOn" onchange="syncPreview()" />
-              <span class="switch-pill"></span>
+              <span class="pill"></span>
             </label>
             <input id="gcTopName" placeholder="Top name" oninput="syncPreview()" />
           </div>
           <div class="field">
-            <label class="toggle-row">
+            <label class="toggle">
               <span>Bottom Name</span>
               <input type="checkbox" id="gcBottomOn" onchange="syncPreview()" />
-              <span class="switch-pill"></span>
+              <span class="pill"></span>
             </label>
             <input id="gcBottomName" placeholder="Bottom name" oninput="syncPreview()" />
           </div>
@@ -444,7 +392,6 @@
       </div>
     </section>
 
-    <!-- PREMIUM SUITE (strictly unlocked after password) -->
     <section id="premiumTab" class="pane">
       <div class="card">
         <div class="card-head"><span class="card-title">Accounts Board</span></div>
@@ -459,7 +406,7 @@
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><span class="card-title">Tags</span></div>
+          <div class="card-head"><span class="card-title">GC Tags</span></div>
           <div class="field"><textarea id="gcTags" placeholder="91xxxxxxxxxx"></textarea></div>
           <button class="btn btn-go" onclick="startGc(true)">Engage With Tags</button>
         </div>
@@ -482,10 +429,10 @@
           <button class="btn btn-primary" onclick="sendSlide()">Slide</button>
         </div>
         <div class="card">
-          <div class="card-head"><span class="card-title">Audio</span></div>
+          <div class="card-head"><span class="card-title">Gana Player</span></div>
           <div class="field">
             <label class="dropzone">
-              <span>Select Track</span>
+              <span>Select Audio</span>
               <input type="file" accept="audio/*" onchange="loadAudioFile(event)" />
             </label>
           </div>
@@ -517,72 +464,78 @@
     let selectedPhone = '';
     let currentCount = 0;
 
-    (function spawnSparks() {
-      const box = document.getElementById('sparksBox');
-      for (let i = 0; i < 16; i++) {
-        const s = document.createElement('span');
-        s.className = 'spark';
-        s.style.left = `${(i * 6.4) % 100}%`;
-        s.style.setProperty('--d', `${7 + (i % 5) * 1.8}s`);
-        s.style.setProperty('--delay', `${(i % 6) * -1.4}s`);
-        s.style.setProperty('--x', `${(i % 2 ? 1 : -1) * 28}px`);
-        box.appendChild(s);
+    // Aizen / Urahara Spiritual Pressure Aura Canvas
+    const canvas = document.getElementById('reiatsuCanvas');
+    const ctx = canvas.getContext('2d');
+    let phase = 0;
+    function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; }
+    addEventListener('resize', resizeCanvas); resizeCanvas();
+    (function drawAura() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      phase += isPremium ? 0.024 : 0.012;
+      const cx = canvas.width * 0.5, cy = canvas.height * 0.42;
+      const rings = isPremium ? 6 : 3;
+      for (let i = 0; i < rings; i++) {
+        const r = 90 + i * 75 + Math.sin(phase + i) * 18;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isPremium
+          ? (i % 2 ? `rgba(234,179,8,${0.18 - i * 0.02})` : `rgba(168,85,247,${0.2 - i * 0.02})`)
+          : `rgba(16,185,129,${0.14 - i * 0.03})`;
+        ctx.lineWidth = isPremium ? 2 : 1.2;
+        ctx.stroke();
       }
+      requestAnimationFrame(drawAura);
     })();
 
     document.addEventListener('pointerdown', (e) => {
       const r = document.createElement('span');
       r.className = 'tap-ripple';
-      r.style.left = `${e.clientX}px`;
-      r.style.top = `${e.clientY}px`;
+      r.style.left = `${e.clientX}px`; r.style.top = `${e.clientY}px`;
       document.getElementById('tapLayer').appendChild(r);
       setTimeout(() => r.remove(), 580);
     });
 
     const aizenVideo = document.getElementById('aizenVideo');
+    const uraharaVideo = document.getElementById('uraharaVideo');
     aizenVideo.addEventListener('canplay', () => aizenVideo.classList.add('ready'));
+    uraharaVideo.addEventListener('canplay', () => uraharaVideo.classList.add('ready'));
 
     function toast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.remove('show'), 1800);
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function playSlash(label, cb) {
+      const ov = document.getElementById('slashOverlay');
+      document.getElementById('slashTitle').textContent = label;
+      ov.classList.remove('show'); void ov.offsetWidth; ov.classList.add('show');
+      setTimeout(() => { ov.classList.remove('show'); if (cb) cb(); }, 760);
     }
 
     function triggerZanpakuto() {
-      const slash = document.getElementById('bankaiSlash');
-      slash.classList.remove('active');
-      void slash.offsetWidth;
-      slash.classList.add('active');
-      setTimeout(() => {
-        slash.classList.remove('active');
-        if (isPremium) {
-          openPremiumTab();
-        } else {
+      playSlash(isPremium ? 'BENIHIME ARATAME' : 'KYŌKA SUIGETSU', () => {
+        if (isPremium) openPremiumTab();
+        else {
           document.getElementById('modalPremiumErr').textContent = '';
           document.getElementById('modalPremiumPass').value = '';
           document.getElementById('premiumModal').classList.add('open');
         }
-      }, 640);
+      });
     }
 
-    function closePremiumModal() {
-      document.getElementById('premiumModal').classList.remove('open');
-    }
+    function closePremiumModal() { document.getElementById('premiumModal').classList.remove('open'); }
 
     function setPremiumUI(flag) {
       isPremium = Boolean(flag);
       document.body.classList.toggle('premium-mode', isPremium);
       document.getElementById('premiumNavBtn').classList.toggle('hidden', !isPremium);
-      document.getElementById('zanpakutoLabel').textContent = isPremium ? 'AIZEN AURA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
-      const tier = document.getElementById('tierChip');
-      tier.textContent = isPremium ? 'PREMIUM' : 'Normal';
-      tier.className = `chip ${isPremium ? 'ok' : ''}`;
-      if (!isPremium) {
-        aizenVideo.pause();
-        openNormalTab();
-      }
+      document.getElementById('zanpakutoLabel').textContent = isPremium ? 'URAHARA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
+      const chip = document.getElementById('tierChip');
+      chip.textContent = isPremium ? 'PREMIUM' : 'Normal';
+      chip.className = `chip ${isPremium ? 'ok' : ''}`;
+      if (!isPremium) { aizenVideo.pause(); uraharaVideo.pause(); openNormalTab(); }
     }
 
     async function unlockPremium() {
@@ -599,8 +552,7 @@
       }
       closePremiumModal();
       setPremiumUI(true);
-      openPremiumTab();
-      toast('KYŌKA SUIGETSU UNLOCKED');
+      playSlash('BANKAI: KANSAHŌ BENIHIME ARATAME', () => openPremiumTab());
     }
 
     function openNormalTab() {
@@ -608,7 +560,6 @@
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'normalTab'));
       document.getElementById('normalTab').classList.add('active');
     }
-
     function openPremiumTab() {
       if (!isPremium) return triggerZanpakuto();
       document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
@@ -618,34 +569,23 @@
 
     function toggleAuth() {
       authMode = authMode === 'login' ? 'register' : 'login';
-      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Sign In' : 'Register';
+      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Break Seal' : 'Create Account';
       document.getElementById('authSwitchText').textContent = authMode === 'login' ? 'Register' : 'Sign In';
     }
-
     async function submitAuth() {
       const user = document.getElementById('loginUser').value.trim();
       const pass = document.getElementById('loginPass').value.trim();
       const res = await fetch(authMode === 'register' ? '/api/register' : '/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user, pass })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        document.getElementById('loginErr').textContent = data.error || 'Failed';
-        return;
-      }
-      authToken = data.token;
-      localStorage.setItem('levi_token', authToken);
-      setPremiumUI(Boolean(data.user?.premium));
-      connectSocket();
+      if (!res.ok || !data.ok) { document.getElementById('loginErr').textContent = data.error || 'Failed'; return; }
+      authToken = data.token; localStorage.setItem('levi_token', authToken);
+      setPremiumUI(Boolean(data.user?.premium)); connectSocket();
     }
-
     async function doLogout() {
       if (authToken) await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-      authToken = '';
-      localStorage.removeItem('levi_token');
-      setPremiumUI(false);
+      authToken = ''; localStorage.removeItem('levi_token'); setPremiumUI(false);
       if (socket) socket.disconnect();
       document.getElementById('mainShell').classList.add('hidden');
       document.getElementById('loginGate').classList.remove('hidden');
@@ -655,18 +595,12 @@
       const tpl = String(style || '(count)').trim() || '(count)';
       return /count/i.test(tpl) ? tpl.replace(/count/gi, String(n)) : `${tpl} ${n}`;
     }
-
     function syncPreview() {
-      const topOn = document.getElementById('gcTopOn').checked;
-      const bottomOn = document.getElementById('gcBottomOn').checked;
-      const top = document.getElementById('gcTopName').value.trim();
-      const bottom = document.getElementById('gcBottomName').value.trim();
-      const countOn = document.getElementById('countEnabled').checked;
-      const style = document.getElementById('countStyle').value;
+      const topOn = document.getElementById('gcTopOn').checked, bottomOn = document.getElementById('gcBottomOn').checked;
+      const top = document.getElementById('gcTopName').value.trim(), bottom = document.getElementById('gcBottomName').value.trim();
+      const countOn = document.getElementById('countEnabled').checked, style = document.getElementById('countStyle').value;
       const blocks = [];
-      if (topOn && top) blocks.push(top);
-      blocks.push('...');
-      if (bottomOn && bottom) blocks.push(bottom);
+      if (topOn && top) blocks.push(top); blocks.push('...'); if (bottomOn && bottom) blocks.push(bottom);
       let out = blocks.join('\n');
       if (countOn) out += `\n\n${fmtCount(style, currentCount + 1)}`;
       document.getElementById('gcPreview').textContent = out;
@@ -674,43 +608,19 @@
 
     function renderGroups(selJid = '') {
       const sel = document.getElementById('gcGroupSelect');
-      if (!latestGroups.length) {
-        sel.innerHTML = '<option value="">Groups</option>';
-        return;
-      }
-      sel.innerHTML = latestGroups.map(g =>
-        `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`
-      ).join('');
+      if (!latestGroups.length) { sel.innerHTML = '<option value="">Groups</option>'; return; }
+      sel.innerHTML = latestGroups.map(g => `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`).join('');
     }
-
     function renderRoster() {
-      const on = latestAccounts.filter(a => a.status === 'Online').length;
-      const tot = latestAccounts.length;
-      const off = Math.max(0, tot - on);
-      document.getElementById('onChip').textContent = `Online ${on}`;
-      document.getElementById('offChip').textContent = `Offline ${off}`;
-      document.getElementById('pOn').textContent = String(on);
-      document.getElementById('pOff').textContent = String(off);
-      document.getElementById('pTot').textContent = String(tot);
+      const on = latestAccounts.filter(a => a.status === 'Online').length, tot = latestAccounts.length, off = Math.max(0, tot - on);
+      document.getElementById('onChip').textContent = `Online ${on}`; document.getElementById('offChip').textContent = `Offline ${off}`;
+      document.getElementById('pOn').textContent = String(on); document.getElementById('pOff').textContent = String(off); document.getElementById('pTot').textContent = String(tot);
       const box = document.getElementById('roster');
-      if (!tot) {
-        box.innerHTML = '<div class="roster-item"><span>—</span><span class="chip err">OFF</span></div>';
-        return;
-      }
+      if (!tot) { box.innerHTML = '<div class="roster-item"><span>—</span><span class="chip err">OFF</span></div>'; return; }
       if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
-      box.innerHTML = latestAccounts.map(a =>
-        `<div class="roster-item ${a.phone === selectedPhone ? 'sel' : ''}" onclick="selectPhone('${a.phone}')">
-          <span>+${a.phone}</span>
-          <span class="chip ${a.status === 'Online' ? 'ok' : 'err'}">${a.status === 'Online' ? 'ON' : 'OFF'}</span>
-        </div>`
-      ).join('');
+      box.innerHTML = latestAccounts.map(a => `<div class="roster-item ${a.phone === selectedPhone ? 'sel' : ''}" onclick="selectPhone('${a.phone}')"><span>+${a.phone}</span><span class="chip ${a.status === 'Online' ? 'ok' : 'err'}">${a.status === 'Online' ? 'ON' : 'OFF'}</span></div>`).join('');
     }
-
-    function selectPhone(phone) {
-      selectedPhone = phone;
-      document.getElementById('pairPhone').value = phone;
-      renderRoster();
-    }
+    function selectPhone(p) { selectedPhone = p; document.getElementById('pairPhone').value = p; renderRoster(); }
 
     function connectSocket() {
       document.getElementById('loginGate').classList.add('hidden');
@@ -719,36 +629,17 @@
       socket = io({ auth: { token: authToken } });
       socket.on('connect_error', () => doLogout());
       socket.on('premium_status', ({ premium }) => setPremiumUI(premium));
-      socket.on('groups_update', (groups) => {
-        latestGroups = Array.isArray(groups) ? groups : [];
-        renderGroups(document.getElementById('gcGroupSelect').value);
-      });
-      socket.on('pairing_code', ({ phone, code }) => {
-        const box = document.getElementById('pairBox');
-        box.textContent = `+${phone}: ${code}`;
-        box.classList.add('show');
-        toast('Pair Code Ready');
-      });
-      socket.on('log', ({ msg }) => {
-        const div = document.createElement('div');
-        div.textContent = msg;
-        consoleBox.appendChild(div);
-        consoleBox.scrollTop = consoleBox.scrollHeight;
-      });
+      socket.on('groups_update', (g) => { latestGroups = Array.isArray(g) ? g : []; renderGroups(document.getElementById('gcGroupSelect').value); });
+      socket.on('pairing_code', ({ phone, code }) => { const b = document.getElementById('pairBox'); b.textContent = `+${phone}: ${code}`; b.classList.add('show'); toast('Pair Code Ready'); });
+      socket.on('log', ({ msg }) => { const d = document.createElement('div'); d.textContent = msg; consoleBox.appendChild(d); consoleBox.scrollTop = consoleBox.scrollHeight; });
       socket.on('status_update', (s) => {
-        latestAccounts = Array.isArray(s.accounts) ? s.accounts : [];
-        currentCount = Number(s.msgCounter || 0);
+        latestAccounts = Array.isArray(s.accounts) ? s.accounts : []; currentCount = Number(s.msgCounter || 0);
         document.getElementById('activeLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Offline';
-        document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`;
-        document.getElementById('countChip').textContent = `Count ${currentCount}`;
-        const gcChip = document.getElementById('gcChip');
-        gcChip.textContent = s.gcRunning ? 'ACTIVE' : 'IDLE';
-        gcChip.className = `chip ${s.gcRunning ? 'ok' : ''}`;
+        document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`; document.getElementById('countChip').textContent = `Count ${currentCount}`;
+        const gcChip = document.getElementById('gcChip'); gcChip.textContent = s.gcRunning ? 'ACTIVE' : 'IDLE'; gcChip.className = `chip ${s.gcRunning ? 'ok' : ''}`;
         if (typeof s.countEnabled === 'boolean') document.getElementById('countEnabled').checked = s.countEnabled;
         if (s.countStyle && document.activeElement !== document.getElementById('countStyle')) document.getElementById('countStyle').value = s.countStyle;
-        renderRoster();
-        renderGroups(s.gcSelectedJid || document.getElementById('gcGroupSelect').value);
-        syncPreview();
+        renderRoster(); renderGroups(s.gcSelectedJid || document.getElementById('gcGroupSelect').value); syncPreview();
       });
     }
 
@@ -756,68 +647,29 @@
     function logoutSelected() { socket.emit('logout_bot', { phone: selectedPhone }); }
     function refreshGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); }
     function uploadLines() {
-      const f = document.getElementById('txtFile').files[0];
-      if (!f) return;
+      const f = document.getElementById('txtFile').files[0]; if (!f) return;
       document.getElementById('fileNameLabel').textContent = f.name;
       const r = new FileReader();
-      r.onload = (e) => {
-        cachedLines = String(e.target.result || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-        socket.emit('upload_lines', { lines: cachedLines });
-      };
+      r.onload = (e) => { cachedLines = String(e.target.result || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); socket.emit('upload_lines', { lines: cachedLines }); };
       r.readAsText(f);
     }
-    function saveCount(reset) {
-      socket.emit('update_count_config', {
-        enabled: document.getElementById('countEnabled').checked,
-        style: document.getElementById('countStyle').value.trim() || '(count)',
-        reset
-      });
-    }
+    function saveCount(reset) { socket.emit('update_count_config', { enabled: document.getElementById('countEnabled').checked, style: document.getElementById('countStyle').value.trim() || '(count)', reset }); }
     function updateGcDelay() { socket.emit('update_gc_delay', { delayMs: document.getElementById('gcDelay').value }); }
     function startGc(withTags = false) {
       socket.emit('start_gc_loop', {
-        senderPhone: selectedPhone,
-        groupJid: document.getElementById('gcGroupSelect').value,
+        senderPhone: selectedPhone, groupJid: document.getElementById('gcGroupSelect').value,
         tagNumbers: withTags && isPremium ? document.getElementById('gcTags').value : '',
-        topNameEnabled: document.getElementById('gcTopOn').checked,
-        topName: document.getElementById('gcTopName').value.trim(),
-        bottomNameEnabled: document.getElementById('gcBottomOn').checked,
-        bottomName: document.getElementById('gcBottomName').value.trim(),
-        delayMs: document.getElementById('gcDelay').value,
-        lines: cachedLines
+        topNameEnabled: document.getElementById('gcTopOn').checked, topName: document.getElementById('gcTopName').value.trim(),
+        bottomNameEnabled: document.getElementById('gcBottomOn').checked, bottomName: document.getElementById('gcBottomName').value.trim(),
+        delayMs: document.getElementById('gcDelay').value, lines: cachedLines
       });
     }
     function stopGc() { socket.emit('stop_gc_loop'); }
-    function startDm() {
-      socket.emit('start_dm_loop', {
-        senderPhone: selectedPhone,
-        dmNumbers: document.getElementById('dmNumbers').value,
-        delayMs: document.getElementById('dmDelay').value,
-        lines: cachedLines
-      });
-    }
+    function startDm() { socket.emit('start_dm_loop', { senderPhone: selectedPhone, dmNumbers: document.getElementById('dmNumbers').value, delayMs: document.getElementById('dmDelay').value, lines: cachedLines }); }
     function stopDm() { socket.emit('stop_dm_loop'); }
-    function sendSlide() {
-      socket.emit('send_slide_swipe', {
-        senderPhone: selectedPhone,
-        targetJid: document.getElementById('slideTarget').value.trim(),
-        count: document.getElementById('slideCount').value
-      });
-    }
-    function loadAudioFile(e) {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      const p = document.getElementById('bgmPlayer');
-      p.src = URL.createObjectURL(f);
-      p.play().catch(() => {});
-    }
-    function loadAudioUrl() {
-      const url = document.getElementById('audioUrl').value.trim();
-      if (!url) return;
-      const p = document.getElementById('bgmPlayer');
-      p.src = url;
-      p.play().catch(() => {});
-    }
+    function sendSlide() { socket.emit('send_slide_swipe', { senderPhone: selectedPhone, targetJid: document.getElementById('slideTarget').value.trim(), count: document.getElementById('slideCount').value }); }
+    function loadAudioFile(e) { const f = e.target.files?.[0]; if (!f) return; const p = document.getElementById('bgmPlayer'); p.src = URL.createObjectURL(f); p.play().catch(() => {}); }
+    function loadAudioUrl() { const u = document.getElementById('audioUrl').value.trim(); if (!u) return; const p = document.getElementById('bgmPlayer'); p.src = u; p.play().catch(() => {}); }
 
     syncPreview();
     if (authToken) connectSocket();
