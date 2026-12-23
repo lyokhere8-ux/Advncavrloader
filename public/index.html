@@ -7,79 +7,84 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --void:#030304; --obsidian:#09090c; --panel:#101016; --rail:#171720;
-      --line:#29222a; --crimson:#e11d48; --ember:#fb7185; --gold:#f59e0b;
-      --text:#f4f4f6; --dim:#8f8c98; --ok:#22c55e; --err:#f43f5e;
+      --bg:#05070c; --surface:#0c111d; --surface-2:#12192b; --line:#1f2a44;
+      --cyan:#22d3ee; --violet:#a855f7; --text:#eef6ff; --dim:#8fa2c4;
+      --ok:#34d399; --err:#fb7185;
     }
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-    body{background:radial-gradient(ellipse 80% 42% at 50% -8%,rgba(225,29,72,0.22),transparent 72%),var(--void);color:var(--text);font-family:ui-sans-serif,system-ui,sans-serif;min-height:100vh;overflow-x:hidden;}
+    body{background:radial-gradient(ellipse 80% 45% at 50% -10%,rgba(34,211,238,0.16),transparent 65%),radial-gradient(circle at 88% 20%,rgba(168,85,247,0.14),transparent 45%),var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;min-height:100vh;overflow-x:hidden;}
 
-    /* Normal subtle background vs Premium Aizen video/aura */
+    /* Ambient BG: Normal subtle vs Premium Aizen video + aura */
     .bg-layer{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
-    .aizen-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;filter:contrast(1.18) saturate(1.25) brightness(0.45);transition:opacity 0.5s ease;display:none;}
-    body.premium-mode .aizen-video.ready{display:block;opacity:0.42;}
-    .aizen-aura{position:absolute;inset:-20%;opacity:0;pointer-events:none;background:radial-gradient(circle at 50% 35%,rgba(225,29,72,0.34),transparent 52%),conic-gradient(from 0deg,rgba(245,158,11,0.16),rgba(225,29,72,0.28),transparent,rgba(245,158,11,0.16));animation:auraSpin 18s linear infinite;transition:opacity 0.5s ease;}
-    body.premium-mode .aizen-aura{opacity:1;}
+    .aizen-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;filter:contrast(1.18) saturate(1.2) brightness(0.45);display:none;transition:opacity 0.5s ease;}
+    body.premium-active .aizen-video.ready{display:block;opacity:0.42;}
+    .aizen-aura{position:absolute;inset:-25%;opacity:0;background:radial-gradient(circle at 50% 35%,rgba(34,211,238,0.22),transparent 52%),conic-gradient(from 0deg,rgba(168,85,247,0.22),rgba(34,211,238,0.24),transparent,rgba(168,85,247,0.22));animation:auraSpin 20s linear infinite;transition:opacity 0.5s ease;}
+    body.premium-active .aizen-aura{opacity:1;}
     @keyframes auraSpin{to{transform:rotate(360deg);}}
 
-    .toast-banner{position:fixed;top:16px;left:50%;transform:translate(-50%,-140%);z-index:95;padding:10px 18px;border-radius:999px;background:#140b14;border:1px solid rgba(251,113,133,0.6);font-size:0.76rem;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;opacity:0;transition:0.28s;}
-    .toast-banner.show{transform:translate(-50%,0);opacity:1;}
-    .toast-banner.go{border-color:var(--ok);color:#bbf7d0;}
-    .toast-banner.warn{border-color:var(--gold);color:#fde68a;}
+    .toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-150%);z-index:120;padding:10px 18px;border-radius:999px;background:rgba(12,17,29,0.95);border:1px solid rgba(34,211,238,0.55);color:var(--cyan);font-size:0.76rem;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;opacity:0;transition:0.25s;}
+    .toast.show{transform:translate(-50%,0);opacity:1;}
+
+    /* Strict Modal Gate for PREMIUM ACCESS */
+    .modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(3,5,10,0.82);backdrop-filter:blur(10px);display:none;place-items:center;padding:20px;}
+    .modal-backdrop.open{display:grid;}
+    .modal-card{width:100%;max-width:400px;background:linear-gradient(180deg,#11182b,#080c16);border:1px solid rgba(168,85,247,0.55);border-radius:22px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,0.85),0 0 40px rgba(34,211,238,0.18);}
 
     .gate{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:24px;}
-    .gate-card{width:100%;max-width:410px;background:linear-gradient(180deg,#120c12,#070709);border:1px solid var(--line);border-top:2px solid var(--crimson);border-radius:24px;padding:26px;}
-    .gate-title,.brand-name{font-weight:900;letter-spacing:0.2em;background:linear-gradient(90deg,#fda4af,var(--ember),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
-    .gate-title{text-align:center;font-size:1.25rem;margin-bottom:6px;}
-    .gate-sub{text-align:center;font-size:0.72rem;color:var(--dim);letter-spacing:0.16em;text-transform:uppercase;margin-bottom:18px;}
+    .gate-card{width:100%;max-width:410px;background:linear-gradient(180deg,#0f1626,#070a12);border:1px solid var(--line);border-top:2px solid var(--cyan);border-radius:24px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,0.75);}
+    .brand-grad{font-weight:900;letter-spacing:0.18em;background:linear-gradient(90deg,var(--cyan),#a5f3fc,var(--violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .gate-title{text-align:center;font-size:1.35rem;margin-bottom:6px;}
+    .gate-sub{text-align:center;font-size:0.72rem;color:var(--dim);letter-spacing:0.16em;text-transform:uppercase;margin-bottom:20px;}
 
     .field{margin-bottom:12px;}
-    .field label{display:block;font-size:0.69rem;text-transform:uppercase;letter-spacing:0.13em;color:var(--dim);margin-bottom:6px;}
-    input,select,textarea{width:100%;background:var(--void);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:0.88rem;outline:none;}
-    input:focus,select:focus,textarea:focus{border-color:var(--crimson);}
+    .field label{display:block;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--dim);margin-bottom:6px;}
+    input,select,textarea{width:100%;background:#060911;border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:0.9rem;outline:none;}
+    input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,0.14);}
     textarea{min-height:74px;resize:vertical;}
 
-    .shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:18px 16px 48px;}
-    .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:var(--obsidian);border:1px solid var(--line);border-radius:18px;}
+    .shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:18px 16px 52px;}
+    .topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;background:rgba(12,17,29,0.88);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:18px;}
     .metrics{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
-    .chip{padding:6px 11px;border-radius:999px;font-size:0.74rem;font-weight:700;background:var(--rail);border:1px solid var(--line);}
-    .chip.ok{color:var(--ok);border-color:rgba(34,197,94,0.45);}
-    .chip.err{color:var(--err);border-color:rgba(244,63,94,0.4);}
+    .chip{padding:6px 12px;border-radius:999px;font-size:0.74rem;font-weight:700;background:var(--surface-2);border:1px solid var(--line);}
+    .chip.ok{color:var(--ok);border-color:rgba(52,211,153,0.45);}
+    .chip.err{color:var(--err);border-color:rgba(251,113,133,0.45);}
+    .chip.pro{color:var(--cyan);border-color:rgba(34,211,238,0.55);}
 
-    .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;padding:6px;background:var(--obsidian);border:1px solid var(--line);border-radius:999px;}
-    .tab-btn{background:transparent;color:var(--dim);border:1px solid transparent;border-radius:999px;padding:9px 16px;font-size:0.76rem;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;cursor:pointer;}
-    .tab-btn.active{background:linear-gradient(135deg,var(--crimson),#9f1239);color:#fff;}
+    .tabs{display:flex;gap:8px;margin:14px 0;padding:6px;background:rgba(12,17,29,0.88);border:1px solid var(--line);border-radius:999px;width:fit-content;}
+    .tab-btn{background:transparent;color:var(--dim);border:none;border-radius:999px;padding:10px 18px;font-size:0.78rem;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;cursor:pointer;}
+    .tab-btn.active{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#05070c;}
 
     .pane{display:none;}
-    .pane.active{display:block;}
-    .surface{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;}
-    body.premium-mode .surface{border-color:rgba(245,158,11,0.42);box-shadow:0 0 28px rgba(225,29,72,0.16);}
+    .pane.active{display:block;animation:fadeUp 0.25s ease;}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
 
-    .surface-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;}
-    .surface-title{font-size:0.82rem;font-weight:800;letter-spacing:0.15em;text-transform:uppercase;color:var(--ember);}
-    .split-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;}
-    .kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
-    .kpi-box{background:var(--void);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;}
-    .kpi-val{font-size:1.35rem;font-weight:900;color:var(--ember);}
-    .kpi-lbl{font-size:0.7rem;color:var(--dim);text-transform:uppercase;margin-top:4px;}
+    .card{background:rgba(12,17,29,0.9);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;}
+    body.premium-active .card{border-color:rgba(34,211,238,0.38);box-shadow:0 0 28px rgba(168,85,247,0.14);}
+    .card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}
+    .card-title{font-size:0.82rem;font-weight:800;letter-spacing:0.15em;text-transform:uppercase;color:var(--cyan);}
+    .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;}
+    .kpi-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
+    .kpi{background:#060911;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;}
+    .kpi-v{font-size:1.35rem;font-weight:900;color:var(--cyan);}
+    .kpi-l{font-size:0.7rem;color:var(--dim);text-transform:uppercase;margin-top:4px;}
 
-    .switch-row{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;background:var(--void);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;}
-    .inline-set{display:grid;grid-template-columns:1fr auto;gap:8px;}
-    .btn{border:none;border-radius:12px;padding:10px 15px;font-size:0.76rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}
-    .btn-crimson{background:linear-gradient(135deg,var(--crimson),#9f1239);color:#fff;}
-    .btn-ghost{background:var(--rail);color:var(--ember);border:1px solid var(--line);}
-    .btn-go{background:#14532d;color:#86efac;}
-    .btn-kill{background:#3f0d18;color:#fda4af;}
-    .action-bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
+    .switch{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#060911;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;}
+    .inline{display:grid;grid-template-columns:1fr auto;gap:8px;}
+    .btn{border:none;border-radius:12px;padding:10px 16px;font-size:0.76rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}
+    .btn-primary{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#05070c;}
+    .btn-ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--line);}
+    .btn-go{background:#064e3b;color:#6ee7b7;}
+    .btn-stop{background:#4c0519;color:#fda4af;}
+    .bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
 
-    .ticker{margin-top:12px;padding:14px;border-radius:12px;background:#060507;border-left:3px solid var(--crimson);font-family:ui-monospace,monospace;font-size:0.82rem;white-space:pre-line;color:#fecdd3;}
-    .pair-code{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--gold);background:rgba(245,158,11,0.1);text-align:center;font-family:ui-monospace,monospace;font-size:1.1rem;font-weight:900;color:#fde68a;display:none;}
-    .pair-code.show{display:block;}
-    .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;}
-    .roster-cell{background:var(--void);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;}
-    .roster-cell.selected{border-color:var(--gold);}
-    .console{background:#030304;border:1px solid var(--line);border-radius:14px;padding:12px;height:260px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:0.8rem;}
-    .err-msg{color:var(--err);font-size:0.8rem;margin-top:8px;}
+    .preview{margin-top:12px;padding:14px;border-radius:12px;background:#060911;border-left:3px solid var(--cyan);font-family:ui-monospace,monospace;font-size:0.82rem;white-space:pre-line;color:#cffafe;}
+    .pair-box{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--violet);background:rgba(168,85,247,0.14);text-align:center;font-family:ui-monospace,monospace;font-size:1.1rem;font-weight:900;color:#e9d5ff;display:none;}
+    .pair-box.show{display:block;}
+    .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+    .roster-item{background:#060911;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;}
+    .roster-item.sel{border-color:var(--cyan);}
+    .console{background:#04060b;border:1px solid var(--line);border-radius:14px;padding:12px;height:240px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:0.8rem;}
+    .err{color:var(--err);font-size:0.82rem;margin-top:8px;}
     .hidden{display:none;}
   </style>
 </head>
@@ -88,27 +93,43 @@
     <video id="aizenVideo" class="aizen-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
     <div class="aizen-aura"></div>
   </div>
-  <div id="toastBanner" class="toast-banner"></div>
+  <div id="toast" class="toast"></div>
 
+  <!-- Password Modal when clicking PREMIUM ACCESS while locked -->
+  <div id="premiumModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="brand-grad" style="font-size:1.05rem;margin-bottom:6px;">PREMIUM ACCESS</div>
+      <div style="font-size:0.82rem;color:var(--dim);margin-bottom:14px;">Enter password to unlock Accounts Board, Tags, DM, Slide &amp; Audio.</div>
+      <div class="field"><input id="modalPremiumPass" type="password" placeholder="Password" /></div>
+      <div class="bar">
+        <button class="btn btn-primary" style="flex:1;" onclick="unlockPremiumFromModal()">Unlock</button>
+        <button class="btn btn-ghost" onclick="closePremiumModal()">Cancel</button>
+      </div>
+      <div id="modalPremiumErr" class="err"></div>
+    </div>
+  </div>
+
+  <!-- Login / Register -->
   <section id="loginGate" class="gate">
     <div class="gate-card">
-      <div class="gate-title">LEVI SŌKYOKU</div>
-      <div class="gate-sub">Shared Multi-User Access</div>
+      <div class="gate-title brand-grad">LEVI SŌKYOKU</div>
+      <div class="gate-sub">Shared Multi-User Panel</div>
       <div class="field"><label>Username</label><input id="loginUser" placeholder="Enter username" /></div>
       <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password" /></div>
-      <div class="action-bar">
-        <button id="authSubmitBtn" class="btn btn-crimson" style="flex:1;" onclick="submitAuth()">Sign In</button>
-        <button class="btn btn-ghost" onclick="toggleAuthMode()"><span id="authModeLabel">Register</span></button>
+      <div class="bar">
+        <button id="authBtn" class="btn btn-primary" style="flex:1;" onclick="submitAuth()">Sign In</button>
+        <button class="btn btn-ghost" onclick="toggleAuth()"><span id="authSwitchText">Register</span></button>
       </div>
-      <div id="loginError" class="err-msg"></div>
+      <div id="loginErr" class="err"></div>
     </div>
   </section>
 
+  <!-- Main Shell -->
   <main id="mainShell" class="shell hidden">
     <header class="topbar">
       <div>
-        <div class="brand-name">LEVI SŌKYOKU</div>
-        <div id="activeNumLabel" style="font-size:0.74rem;color:var(--dim);">Not Connected</div>
+        <div class="brand-grad" style="font-size:1.05rem;">LEVI SŌKYOKU</div>
+        <div id="activeLabel" style="font-size:0.75rem;color:var(--dim);">Not Connected</div>
       </div>
       <div class="metrics">
         <span id="tierChip" class="chip">Normal</span>
@@ -116,32 +137,32 @@
         <span id="offChip" class="chip err">Offline 0</span>
         <span id="linesChip" class="chip">Lines 0</span>
         <span id="countChip" class="chip">Count 0</span>
-        <button class="btn btn-kill" onclick="doLogout()">Exit</button>
+        <button class="btn btn-stop" onclick="doLogout()">Exit</button>
       </div>
     </header>
 
     <nav class="tabs">
-      <button class="tab-btn active" data-tab="gcTab" onclick="switchTab('gcTab')">GC Matrix</button>
-      <button class="tab-btn" data-tab="premiumTab" onclick="switchTab('premiumTab')">PREMIUM ACCESS</button>
+      <button class="tab-btn active" data-tab="normalTab" onclick="openNormalTab()">GC Matrix</button>
+      <button class="tab-btn" data-tab="premiumTab" onclick="handlePremiumTabClick()">🔒 PREMIUM ACCESS</button>
     </nav>
 
-    <!-- NORMAL FIRST PANEL: GC + Connect + Lines + Top/Bottom Name + Count -->
-    <section id="gcTab" class="pane active">
-      <div class="split-2">
-        <div class="surface">
-          <div class="surface-head"><span class="surface-title">Quick Pair</span></div>
+    <!-- NORMAL PANEL: GC + Connect + Lines + Top/Bottom Name + Count -->
+    <section id="normalTab" class="pane active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><span class="card-title">Quick Pair</span></div>
           <div class="field"><label>WhatsApp Number</label><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
-          <button class="btn btn-crimson" style="width:100%;" onclick="pairBot()">Get Pair Code</button>
-          <div id="pairingBox" class="pair-code"></div>
+          <button class="btn btn-primary" style="width:100%;" onclick="pairBot()">Get Pair Code</button>
+          <div id="pairBox" class="pair-box"></div>
         </div>
 
-        <div class="surface">
-          <div class="surface-head"><span class="surface-title">Lines &amp; Count</span></div>
+        <div class="card">
+          <div class="card-head"><span class="card-title">Lines &amp; Counter</span></div>
           <div class="field"><label>Lines (.txt)</label><input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" /></div>
-          <label class="switch-row"><span>Counting</span><input type="checkbox" id="countEnabled" checked onchange="syncPreview()" /></label>
+          <label class="switch"><span>Counting</span><input type="checkbox" id="countEnabled" checked onchange="syncPreview()" /></label>
           <div class="field">
             <label>Count Style</label>
-            <div class="inline-set">
+            <div class="inline">
               <input id="countStyle" value="(count)" oninput="syncPreview()" />
               <button class="btn btn-ghost" onclick="saveCount(false)">Save</button>
             </div>
@@ -150,112 +171,98 @@
         </div>
       </div>
 
-      <div class="surface">
-        <div class="surface-head">
-          <span class="surface-title">GC Matrix (Auto Fetched)</span>
-          <span id="gcStateChip" class="chip">IDLE</span>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">GC Matrix (Auto Fetched)</span>
+          <span id="gcChip" class="chip">IDLE</span>
         </div>
         <div class="field">
-          <label>Select Connected GC</label>
-          <div class="inline-set">
+          <label>Select Connected Group</label>
+          <div class="inline">
             <select id="gcGroupSelect"><option value="">Connect number to load groups...</option></select>
             <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
           </div>
         </div>
-        <div class="split-2">
+        <div class="grid-2">
           <div class="field">
-            <label>Top Name (Only when filled)</label>
-            <label class="switch-row"><span>Enable Top Name</span><input type="checkbox" id="gcTopEnabled" onchange="syncPreview()" /></label>
+            <label>Top Name (Only if enabled &amp; filled)</label>
+            <label class="switch"><span>Enable Top Name</span><input type="checkbox" id="gcTopOn" onchange="syncPreview()" /></label>
             <input id="gcTopName" placeholder="Optional top name" oninput="syncPreview()" />
           </div>
           <div class="field">
-            <label>Bottom Name (Only when filled)</label>
-            <label class="switch-row"><span>Enable Bottom Name</span><input type="checkbox" id="gcBottomEnabled" onchange="syncPreview()" /></label>
+            <label>Bottom Name (Only if enabled &amp; filled)</label>
+            <label class="switch"><span>Enable Bottom Name</span><input type="checkbox" id="gcBottomOn" onchange="syncPreview()" /></label>
             <input id="gcBottomName" placeholder="Optional bottom name" oninput="syncPreview()" />
           </div>
         </div>
         <div class="field">
           <label>Delay (seconds or ms)</label>
-          <div class="inline-set">
+          <div class="inline">
             <input id="gcDelay" type="number" value="5" min="1" />
             <button class="btn btn-ghost" onclick="updateGcDelay()">Apply</button>
           </div>
         </div>
-        <div id="gcPreview" class="ticker"></div>
-        <div class="action-bar">
-          <button class="btn btn-go" style="flex:1;" onclick="startGc()">Engage GC</button>
-          <button class="btn btn-kill" onclick="stopGc()">Halt GC</button>
+        <div id="gcPreview" class="preview"></div>
+        <div class="bar">
+          <button class="btn btn-go" style="flex:1;" onclick="startGc(false)">Engage GC</button>
+          <button class="btn btn-stop" onclick="stopGc()">Halt GC</button>
         </div>
       </div>
     </section>
 
-    <!-- PREMIUM ACCESS TAB -->
+    <!-- PREMIUM ACCESS PANEL (only opened after unlock) -->
     <section id="premiumTab" class="pane">
-      <div id="premiumLockBox" class="surface">
-        <div class="surface-head"><span class="surface-title">PREMIUM ACCESS LOCKED</span></div>
-        <div class="field"><label>Premium Password</label><input id="premiumPass" type="password" placeholder="Enter LEVIDADDY09" /></div>
-        <button class="btn btn-crimson" onclick="unlockPremium()">Unlock Premium</button>
-        <div id="premiumErr" class="err-msg"></div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Accounts Board</span></div>
+        <div class="kpi-3">
+          <div class="kpi"><div id="pOn" class="kpi-v" style="color:var(--ok);">0</div><div class="kpi-l">Online</div></div>
+          <div class="kpi"><div id="pOff" class="kpi-v" style="color:var(--err);">0</div><div class="kpi-l">Offline</div></div>
+          <div class="kpi"><div id="pTot" class="kpi-v">0</div><div class="kpi-l">Total</div></div>
+        </div>
+        <div id="roster" class="roster"></div>
+        <div class="bar"><button class="btn btn-stop" onclick="logoutSelected()">Unlink Selected</button></div>
       </div>
 
-      <div id="premiumSuite" class="hidden">
-        <div class="surface">
-          <div class="surface-head"><span class="surface-title">Accounts Board (Active / Total)</span></div>
-          <div class="kpi-grid">
-            <div class="kpi-box"><div id="pOnline" class="kpi-val" style="color:var(--ok);">0</div><div class="kpi-lbl">Online</div></div>
-            <div class="kpi-box"><div id="pOffline" class="kpi-val" style="color:var(--err);">0</div><div class="kpi-lbl">Offline</div></div>
-            <div class="kpi-box"><div id="pTotal" class="kpi-val">0</div><div class="kpi-lbl">Total</div></div>
-          </div>
-          <div id="rosterBox" class="roster"></div>
-          <div class="action-bar">
-            <button class="btn btn-kill" onclick="logoutSelected()">Unlink Selected</button>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><span class="card-title">GC Tags</span></div>
+          <div class="field"><textarea id="gcTags" placeholder="91xxxxxxxxxx, 91yyyyyyyyyy"></textarea></div>
+          <button class="btn btn-go" onclick="startGc(true)">Engage GC With Tags</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="card-title">Direct Feed (DM)</span></div>
+          <div class="field"><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
+          <div class="field"><input id="dmDelay" type="number" value="5" min="1" /></div>
+          <div class="bar">
+            <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage DM</button>
+            <button class="btn btn-stop" onclick="stopDm()">Halt DM</button>
           </div>
         </div>
+      </div>
 
-        <div class="split-2">
-          <div class="surface">
-            <div class="surface-head"><span class="surface-title">GC Tags Override</span></div>
-            <div class="field"><label>Tag Numbers</label><textarea id="gcTags" placeholder="91xxxxxxxxxx, 91yyyyyyyyyy"></textarea></div>
-            <button class="btn btn-go" onclick="startGc(true)">Engage GC With Tags</button>
-          </div>
-
-          <div class="surface">
-            <div class="surface-head"><span class="surface-title">Direct Feed (DM)</span></div>
-            <div class="field"><label>Numbers</label><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
-            <div class="field"><label>Delay</label><input id="dmDelay" type="number" value="5" min="1" /></div>
-            <div class="action-bar">
-              <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage DM</button>
-              <button class="btn btn-kill" onclick="stopDm()">Halt DM</button>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><span class="card-title">Slide / Swipe</span></div>
+          <div class="field"><input id="slideTarget" placeholder="120363...@g.us or 91xxxxxxxxxx" /></div>
+          <div class="field"><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
+          <button class="btn btn-primary" onclick="sendSlide()">Trigger Slide</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="card-title">Gana / Audio Player</span></div>
+          <div class="field"><input type="file" accept="audio/*" onchange="loadAudioFile(event)" /></div>
+          <div class="field">
+            <div class="inline">
+              <input id="audioUrl" placeholder="https://.../track.mp3" />
+              <button class="btn btn-ghost" onclick="loadAudioUrl()">Play</button>
             </div>
           </div>
+          <audio id="bgmPlayer" controls loop style="width:100%;"></audio>
         </div>
+      </div>
 
-        <div class="split-2">
-          <div class="surface">
-            <div class="surface-head"><span class="surface-title">Slide / Swipe Trigger</span></div>
-            <div class="field"><label>Target JID or Number</label><input id="slideTarget" placeholder="120363...@g.us or 91xxxxxxxxxx" /></div>
-            <div class="field"><label>Swipe Count (1-10)</label><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
-            <button class="btn btn-crimson" onclick="sendSlide()">Trigger Slide</button>
-          </div>
-
-          <div class="surface">
-            <div class="surface-head"><span class="surface-title">Gana / Audio Player</span></div>
-            <div class="field"><label>Upload Audio File</label><input type="file" accept="audio/*" onchange="loadAudioFile(event)" /></div>
-            <div class="field">
-              <label>Or Audio URL</label>
-              <div class="inline-set">
-                <input id="audioUrl" placeholder="https://.../track.mp3" />
-                <button class="btn btn-ghost" onclick="loadAudioUrl()">Play</button>
-              </div>
-            </div>
-            <audio id="bgmPlayer" controls loop style="width:100%;margin-top:8px;"></audio>
-          </div>
-        </div>
-
-        <div class="surface">
-          <div class="surface-head"><span class="surface-title">Console</span><button class="btn btn-ghost" onclick="terminal.innerHTML=''">Clear</button></div>
-          <div id="terminal" class="console"></div>
-        </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Console</span><button class="btn btn-ghost" onclick="consoleBox.innerHTML=''">Clear</button></div>
+        <div id="consoleBox" class="console"></div>
       </div>
     </section>
   </main>
@@ -264,28 +271,28 @@
     let authToken = localStorage.getItem('levi_token') || '';
     let authMode = 'login';
     let socket = null;
-    let cachedLines = [];
-    let latestAccounts = [];
-    let latestGroups = [];
-    let selectedPhone = '';
     let isPremium = false;
+    let cachedLines = [];
+    let latestGroups = [];
+    let latestAccounts = [];
+    let selectedPhone = '';
     let currentCount = 0;
 
     const aizenVideo = document.getElementById('aizenVideo');
     aizenVideo.addEventListener('canplay', () => aizenVideo.classList.add('ready'));
 
-    function showToast(msg, mode = '') {
-      const el = document.getElementById('toastBanner');
+    function toast(msg) {
+      const el = document.getElementById('toast');
       el.textContent = msg;
-      el.className = `toast-banner show ${mode}`;
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { el.className = 'toast-banner'; }, 1800);
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove('show'), 1800);
     }
 
-    function toggleAuthMode() {
+    function toggleAuth() {
       authMode = authMode === 'login' ? 'register' : 'login';
-      document.getElementById('authSubmitBtn').textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
-      document.getElementById('authModeLabel').textContent = authMode === 'login' ? 'Register' : 'Sign In';
+      document.getElementById('authBtn').textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+      document.getElementById('authSwitchText').textContent = authMode === 'login' ? 'Register' : 'Sign In';
     }
 
     async function submitAuth() {
@@ -298,41 +305,58 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        document.getElementById('loginError').textContent = data.error || 'Auth failed';
+        document.getElementById('loginErr').textContent = data.error || 'Auth failed';
         return;
       }
       authToken = data.token;
       localStorage.setItem('levi_token', authToken);
-      applyPremium(Boolean(data.user?.premium));
+      setPremiumUI(Boolean(data.user?.premium));
       connectSocket();
     }
 
     async function doLogout() {
-      if (authToken) {
-        await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-      }
+      if (authToken) await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
       authToken = '';
       localStorage.removeItem('levi_token');
-      applyPremium(false);
+      setPremiumUI(false);
+      openNormalTab();
       if (socket) socket.disconnect();
       document.getElementById('mainShell').classList.add('hidden');
       document.getElementById('loginGate').classList.remove('hidden');
     }
 
-    function applyPremium(flag) {
+    function setPremiumUI(flag) {
       isPremium = Boolean(flag);
-      document.body.classList.toggle('premium-mode', isPremium);
-      document.getElementById('tierChip').textContent = isPremium ? 'PREMIUM' : 'Normal';
-      document.getElementById('tierChip').className = `chip ${isPremium ? 'ok' : ''}`;
-      document.getElementById('premiumLockBox').classList.toggle('hidden', isPremium);
-      document.getElementById('premiumSuite').classList.toggle('hidden', !isPremium);
+      document.body.classList.toggle('premium-active', isPremium);
+      const tabBtn = document.querySelector('[data-tab="premiumTab"]');
+      tabBtn.textContent = isPremium ? '✦ PREMIUM ACCESS' : '🔒 PREMIUM ACCESS';
+      const tier = document.getElementById('tierChip');
+      tier.textContent = isPremium ? 'PREMIUM' : 'Normal';
+      tier.className = `chip ${isPremium ? 'pro' : ''}`;
       if (!isPremium) {
         aizenVideo.pause();
+        if (document.getElementById('premiumTab').classList.contains('active')) openNormalTab();
       }
     }
 
-    async function unlockPremium() {
-      const key = document.getElementById('premiumPass').value.trim();
+    function handlePremiumTabClick() {
+      if (!isPremium) {
+        document.getElementById('modalPremiumErr').textContent = '';
+        document.getElementById('modalPremiumPass').value = '';
+        document.getElementById('premiumModal').classList.add('open');
+        return;
+      }
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'premiumTab'));
+      document.getElementById('premiumTab').classList.add('active');
+    }
+
+    function closePremiumModal() {
+      document.getElementById('premiumModal').classList.remove('open');
+    }
+
+    async function unlockPremiumFromModal() {
+      const key = document.getElementById('modalPremiumPass').value.trim();
       const res = await fetch('/api/premium/unlock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
@@ -340,17 +364,19 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        document.getElementById('premiumErr').textContent = data.error || 'Invalid key';
+        document.getElementById('modalPremiumErr').textContent = data.error || 'Wrong password';
         return;
       }
-      applyPremium(true);
-      showToast('PREMIUM ACCESS UNLOCKED', 'go');
+      closePremiumModal();
+      setPremiumUI(true);
+      handlePremiumTabClick();
+      toast('PREMIUM ACCESS UNLOCKED');
     }
 
-    function switchTab(id) {
+    function openNormalTab() {
       document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
-      document.getElementById(id).classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'normalTab'));
+      document.getElementById('normalTab').classList.add('active');
     }
 
     function fmtCount(style, n) {
@@ -359,51 +385,51 @@
     }
 
     function syncPreview() {
-      const topOn = document.getElementById('gcTopEnabled').checked;
-      const bottomOn = document.getElementById('gcBottomEnabled').checked;
-      const topName = document.getElementById('gcTopName').value.trim();
-      const bottomName = document.getElementById('gcBottomName').value.trim();
+      const topOn = document.getElementById('gcTopOn').checked;
+      const bottomOn = document.getElementById('gcBottomOn').checked;
+      const top = document.getElementById('gcTopName').value.trim();
+      const bottom = document.getElementById('gcBottomName').value.trim();
       const countOn = document.getElementById('countEnabled').checked;
       const style = document.getElementById('countStyle').value;
 
       const blocks = [];
-      if (topOn && topName) blocks.push(topName);
+      if (topOn && top) blocks.push(top);
       blocks.push('[line]');
-      if (bottomOn && bottomName) blocks.push(bottomName);
+      if (bottomOn && bottom) blocks.push(bottom);
       let out = blocks.join('\n');
       if (countOn) out += `\n\n${fmtCount(style, currentCount + 1)}`;
       document.getElementById('gcPreview').textContent = out;
     }
 
-    function renderGroups(selectedJid = '') {
+    function renderGroups(selJid = '') {
       const sel = document.getElementById('gcGroupSelect');
       if (!latestGroups.length) {
         sel.innerHTML = '<option value="">Connect number to load groups...</option>';
         return;
       }
       sel.innerHTML = latestGroups.map(g =>
-        `<option value="${g.jid}" ${g.jid === selectedJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`
+        `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`
       ).join('');
     }
 
     function renderRoster() {
-      const box = document.getElementById('rosterBox');
-      const online = latestAccounts.filter(a => a.status === 'Online').length;
-      const total = latestAccounts.length;
-      const offline = Math.max(0, total - online);
-      document.getElementById('pOnline').textContent = String(online);
-      document.getElementById('pOffline').textContent = String(offline);
-      document.getElementById('pTotal').textContent = String(total);
-      document.getElementById('onChip').textContent = `Online ${online}`;
-      document.getElementById('offChip').textContent = `Offline ${offline}`;
+      const on = latestAccounts.filter(a => a.status === 'Online').length;
+      const tot = latestAccounts.length;
+      const off = Math.max(0, tot - on);
+      document.getElementById('onChip').textContent = `Online ${on}`;
+      document.getElementById('offChip').textContent = `Offline ${off}`;
+      document.getElementById('pOn').textContent = String(on);
+      document.getElementById('pOff').textContent = String(off);
+      document.getElementById('pTot').textContent = String(tot);
 
-      if (!total) {
-        box.innerHTML = '<div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>';
+      const box = document.getElementById('roster');
+      if (!tot) {
+        box.innerHTML = '<div class="roster-item"><span>No accounts</span><span class="chip err">OFF</span></div>';
         return;
       }
       if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
       box.innerHTML = latestAccounts.map(a =>
-        `<div class="roster-cell ${a.phone === selectedPhone ? 'selected' : ''}" onclick="selectPhone('${a.phone}')">
+        `<div class="roster-item ${a.phone === selectedPhone ? 'sel' : ''}" onclick="selectPhone('${a.phone}')">
           <span>+${a.phone}</span>
           <span class="chip ${a.status === 'Online' ? 'ok' : 'err'}">${a.status === 'Online' ? 'ON' : 'OFF'}</span>
         </div>`
@@ -422,31 +448,32 @@
       if (socket) socket.disconnect();
       socket = io({ auth: { token: authToken } });
       socket.on('connect_error', () => doLogout());
-      socket.on('premium_status', ({ premium }) => applyPremium(premium));
+      socket.on('premium_status', ({ premium }) => setPremiumUI(premium));
       socket.on('groups_update', (groups) => {
         latestGroups = Array.isArray(groups) ? groups : [];
         renderGroups(document.getElementById('gcGroupSelect').value);
       });
       socket.on('pairing_code', ({ phone, code }) => {
-        const box = document.getElementById('pairingBox');
+        const box = document.getElementById('pairBox');
         box.textContent = `+${phone}: ${code}`;
         box.classList.add('show');
-        showToast('Pair Code Ready', 'go');
+        toast('Pair Code Ready');
       });
       socket.on('log', ({ msg }) => {
         const div = document.createElement('div');
         div.textContent = msg;
-        terminal.appendChild(div);
-        terminal.scrollTop = terminal.scrollHeight;
+        consoleBox.appendChild(div);
+        consoleBox.scrollTop = consoleBox.scrollHeight;
       });
       socket.on('status_update', (s) => {
         latestAccounts = Array.isArray(s.accounts) ? s.accounts : [];
         currentCount = Number(s.msgCounter || 0);
-        document.getElementById('activeNumLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Not Connected';
+        document.getElementById('activeLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Not Connected';
         document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`;
         document.getElementById('countChip').textContent = `Count ${currentCount}`;
-        document.getElementById('gcStateChip').textContent = s.gcRunning ? 'ACTIVE' : 'IDLE';
-        document.getElementById('gcStateChip').className = `chip ${s.gcRunning ? 'ok' : ''}`;
+        const gcChip = document.getElementById('gcChip');
+        gcChip.textContent = s.gcRunning ? 'ACTIVE' : 'IDLE';
+        gcChip.className = `chip ${s.gcRunning ? 'ok' : ''}`;
         if (typeof s.countEnabled === 'boolean') document.getElementById('countEnabled').checked = s.countEnabled;
         if (s.countStyle && document.activeElement !== document.getElementById('countStyle')) document.getElementById('countStyle').value = s.countStyle;
         renderRoster();
@@ -481,9 +508,9 @@
         senderPhone: selectedPhone,
         groupJid: document.getElementById('gcGroupSelect').value,
         tagNumbers: withTags && isPremium ? document.getElementById('gcTags').value : '',
-        topNameEnabled: document.getElementById('gcTopEnabled').checked,
+        topNameEnabled: document.getElementById('gcTopOn').checked,
         topName: document.getElementById('gcTopName').value.trim(),
-        bottomNameEnabled: document.getElementById('gcBottomEnabled').checked,
+        bottomNameEnabled: document.getElementById('gcBottomOn').checked,
         bottomName: document.getElementById('gcBottomName').value.trim(),
         delayMs: document.getElementById('gcDelay').value,
         lines: cachedLines
@@ -494,10 +521,6 @@
       socket.emit('start_dm_loop', {
         senderPhone: selectedPhone,
         dmNumbers: document.getElementById('dmNumbers').value,
-        topNameEnabled: document.getElementById('gcTopEnabled').checked,
-        topName: document.getElementById('gcTopName').value.trim(),
-        bottomNameEnabled: document.getElementById('gcBottomEnabled').checked,
-        bottomName: document.getElementById('gcBottomName').value.trim(),
         delayMs: document.getElementById('dmDelay').value,
         lines: cachedLines
       });
