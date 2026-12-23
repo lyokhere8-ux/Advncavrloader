@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVI SŌKYOKU</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --void:#030304; --obsidian:#09090c; --panel:#101016; --rail:#171720;
+      --line:#29222a; --crimson:#e11d48; --ember:#fb7185; --gold:#f59e0b;
+      --text:#f4f4f6; --dim:#8f8c98; --ok:#22c55e; --err:#f43f5e;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{background:radial-gradient(ellipse 80% 42% at 50% -8%,rgba(225,29,72,0.22),transparent 72%),var(--void);color:var(--text);font-family:ui-sans-serif,system-ui,sans-serif;min-height:100vh;overflow-x:hidden;}
+
+    /* Normal subtle background vs Premium Aizen video/aura */
+    .bg-layer{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
+    .aizen-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;filter:contrast(1.18) saturate(1.25) brightness(0.45);transition:opacity 0.5s ease;display:none;}
+    body.premium-mode .aizen-video.ready{display:block;opacity:0.42;}
+    .aizen-aura{position:absolute;inset:-20%;opacity:0;pointer-events:none;background:radial-gradient(circle at 50% 35%,rgba(225,29,72,0.34),transparent 52%),conic-gradient(from 0deg,rgba(245,158,11,0.16),rgba(225,29,72,0.28),transparent,rgba(245,158,11,0.16));animation:auraSpin 18s linear infinite;transition:opacity 0.5s ease;}
+    body.premium-mode .aizen-aura{opacity:1;}
+    @keyframes auraSpin{to{transform:rotate(360deg);}}
+
+    .toast-banner{position:fixed;top:16px;left:50%;transform:translate(-50%,-140%);z-index:95;padding:10px 18px;border-radius:999px;background:#140b14;border:1px solid rgba(251,113,133,0.6);font-size:0.76rem;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;opacity:0;transition:0.28s;}
+    .toast-banner.show{transform:translate(-50%,0);opacity:1;}
+    .toast-banner.go{border-color:var(--ok);color:#bbf7d0;}
+    .toast-banner.warn{border-color:var(--gold);color:#fde68a;}
+
+    .gate{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:24px;}
+    .gate-card{width:100%;max-width:410px;background:linear-gradient(180deg,#120c12,#070709);border:1px solid var(--line);border-top:2px solid var(--crimson);border-radius:24px;padding:26px;}
+    .gate-title,.brand-name{font-weight:900;letter-spacing:0.2em;background:linear-gradient(90deg,#fda4af,var(--ember),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .gate-title{text-align:center;font-size:1.25rem;margin-bottom:6px;}
+    .gate-sub{text-align:center;font-size:0.72rem;color:var(--dim);letter-spacing:0.16em;text-transform:uppercase;margin-bottom:18px;}
+
+    .field{margin-bottom:12px;}
+    .field label{display:block;font-size:0.69rem;text-transform:uppercase;letter-spacing:0.13em;color:var(--dim);margin-bottom:6px;}
+    input,select,textarea{width:100%;background:var(--void);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:0.88rem;outline:none;}
+    input:focus,select:focus,textarea:focus{border-color:var(--crimson);}
+    textarea{min-height:74px;resize:vertical;}
+
+    .shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:18px 16px 48px;}
+    .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:var(--obsidian);border:1px solid var(--line);border-radius:18px;}
+    .metrics{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+    .chip{padding:6px 11px;border-radius:999px;font-size:0.74rem;font-weight:700;background:var(--rail);border:1px solid var(--line);}
+    .chip.ok{color:var(--ok);border-color:rgba(34,197,94,0.45);}
+    .chip.err{color:var(--err);border-color:rgba(244,63,94,0.4);}
+
+    .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;padding:6px;background:var(--obsidian);border:1px solid var(--line);border-radius:999px;}
+    .tab-btn{background:transparent;color:var(--dim);border:1px solid transparent;border-radius:999px;padding:9px 16px;font-size:0.76rem;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;cursor:pointer;}
+    .tab-btn.active{background:linear-gradient(135deg,var(--crimson),#9f1239);color:#fff;}
+
+    .pane{display:none;}
+    .pane.active{display:block;}
+    .surface{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;}
+    body.premium-mode .surface{border-color:rgba(245,158,11,0.42);box-shadow:0 0 28px rgba(225,29,72,0.16);}
+
+    .surface-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;}
+    .surface-title{font-size:0.82rem;font-weight:800;letter-spacing:0.15em;text-transform:uppercase;color:var(--ember);}
+    .split-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;}
+    .kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+    .kpi-box{background:var(--void);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;}
+    .kpi-val{font-size:1.35rem;font-weight:900;color:var(--ember);}
+    .kpi-lbl{font-size:0.7rem;color:var(--dim);text-transform:uppercase;margin-top:4px;}
+
+    .switch-row{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;background:var(--void);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;}
+    .inline-set{display:grid;grid-template-columns:1fr auto;gap:8px;}
+    .btn{border:none;border-radius:12px;padding:10px 15px;font-size:0.76rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;}
+    .btn-crimson{background:linear-gradient(135deg,var(--crimson),#9f1239);color:#fff;}
+    .btn-ghost{background:var(--rail);color:var(--ember);border:1px solid var(--line);}
+    .btn-go{background:#14532d;color:#86efac;}
+    .btn-kill{background:#3f0d18;color:#fda4af;}
+    .action-bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
+
+    .ticker{margin-top:12px;padding:14px;border-radius:12px;background:#060507;border-left:3px solid var(--crimson);font-family:ui-monospace,monospace;font-size:0.82rem;white-space:pre-line;color:#fecdd3;}
+    .pair-code{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--gold);background:rgba(245,158,11,0.1);text-align:center;font-family:ui-monospace,monospace;font-size:1.1rem;font-weight:900;color:#fde68a;display:none;}
+    .pair-code.show{display:block;}
+    .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;}
+    .roster-cell{background:var(--void);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;}
+    .roster-cell.selected{border-color:var(--gold);}
+    .console{background:#030304;border:1px solid var(--line);border-radius:14px;padding:12px;height:260px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:0.8rem;}
+    .err-msg{color:var(--err);font-size:0.8rem;margin-top:8px;}
+    .hidden{display:none;}
+  </style>
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true">
+    <video id="aizenVideo" class="aizen-video" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
+    <div class="aizen-aura"></div>
+  </div>
+  <div id="toastBanner" class="toast-banner"></div>
+
+  <section id="loginGate" class="gate">
+    <div class="gate-card">
+      <div class="gate-title">LEVI SŌKYOKU</div>
+      <div class="gate-sub">Shared Multi-User Access</div>
+      <div class="field"><label>Username</label><input id="loginUser" placeholder="Enter username" /></div>
+      <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password" /></div>
+      <div class="action-bar">
+        <button id="authSubmitBtn" class="btn btn-crimson" style="flex:1;" onclick="submitAuth()">Sign In</button>
+        <button class="btn btn-ghost" onclick="toggleAuthMode()"><span id="authModeLabel">Register</span></button>
+      </div>
+      <div id="loginError" class="err-msg"></div>
+    </div>
+  </section>
+
+  <main id="mainShell" class="shell hidden">
+    <header class="topbar">
+      <div>
+        <div class="brand-name">LEVI SŌKYOKU</div>
+        <div id="activeNumLabel" style="font-size:0.74rem;color:var(--dim);">Not Connected</div>
+      </div>
+      <div class="metrics">
+        <span id="tierChip" class="chip">Normal</span>
+        <span id="onChip" class="chip ok">Online 0</span>
+        <span id="offChip" class="chip err">Offline 0</span>
+        <span id="linesChip" class="chip">Lines 0</span>
+        <span id="countChip" class="chip">Count 0</span>
+        <button class="btn btn-kill" onclick="doLogout()">Exit</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="gcTab" onclick="switchTab('gcTab')">GC Matrix</button>
+      <button class="tab-btn" data-tab="premiumTab" onclick="switchTab('premiumTab')">PREMIUM ACCESS</button>
+    </nav>
+
+    <!-- NORMAL FIRST PANEL: GC + Connect + Lines + Top/Bottom Name + Count -->
+    <section id="gcTab" class="pane active">
+      <div class="split-2">
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Quick Pair</span></div>
+          <div class="field"><label>WhatsApp Number</label><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
+          <button class="btn btn-crimson" style="width:100%;" onclick="pairBot()">Get Pair Code</button>
+          <div id="pairingBox" class="pair-code"></div>
+        </div>
+
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Lines &amp; Count</span></div>
+          <div class="field"><label>Lines (.txt)</label><input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" /></div>
+          <label class="switch-row"><span>Counting</span><input type="checkbox" id="countEnabled" checked onchange="syncPreview()" /></label>
+          <div class="field">
+            <label>Count Style</label>
+            <div class="inline-set">
+              <input id="countStyle" value="(count)" oninput="syncPreview()" />
+              <button class="btn btn-ghost" onclick="saveCount(false)">Save</button>
+            </div>
+          </div>
+          <button class="btn btn-ghost" style="width:100%;" onclick="saveCount(true)">Reset Count</button>
+        </div>
+      </div>
+
+      <div class="surface">
+        <div class="surface-head">
+          <span class="surface-title">GC Matrix (Auto Fetched)</span>
+          <span id="gcStateChip" class="chip">IDLE</span>
+        </div>
+        <div class="field">
+          <label>Select Connected GC</label>
+          <div class="inline-set">
+            <select id="gcGroupSelect"><option value="">Connect number to load groups...</option></select>
+            <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
+          </div>
+        </div>
+        <div class="split-2">
+          <div class="field">
+            <label>Top Name (Only when filled)</label>
+            <label class="switch-row"><span>Enable Top Name</span><input type="checkbox" id="gcTopEnabled" onchange="syncPreview()" /></label>
+            <input id="gcTopName" placeholder="Optional top name" oninput="syncPreview()" />
+          </div>
+          <div class="field">
+            <label>Bottom Name (Only when filled)</label>
+            <label class="switch-row"><span>Enable Bottom Name</span><input type="checkbox" id="gcBottomEnabled" onchange="syncPreview()" /></label>
+            <input id="gcBottomName" placeholder="Optional bottom name" oninput="syncPreview()" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Delay (seconds or ms)</label>
+          <div class="inline-set">
+            <input id="gcDelay" type="number" value="5" min="1" />
+            <button class="btn btn-ghost" onclick="updateGcDelay()">Apply</button>
+          </div>
+        </div>
+        <div id="gcPreview" class="ticker"></div>
+        <div class="action-bar">
+          <button class="btn btn-go" style="flex:1;" onclick="startGc()">Engage GC</button>
+          <button class="btn btn-kill" onclick="stopGc()">Halt GC</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PREMIUM ACCESS TAB -->
+    <section id="premiumTab" class="pane">
+      <div id="premiumLockBox" class="surface">
+        <div class="surface-head"><span class="surface-title">PREMIUM ACCESS LOCKED</span></div>
+        <div class="field"><label>Premium Password</label><input id="premiumPass" type="password" placeholder="Enter LEVIDADDY09" /></div>
+        <button class="btn btn-crimson" onclick="unlockPremium()">Unlock Premium</button>
+        <div id="premiumErr" class="err-msg"></div>
+      </div>
+
+      <div id="premiumSuite" class="hidden">
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Accounts Board (Active / Total)</span></div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div id="pOnline" class="kpi-val" style="color:var(--ok);">0</div><div class="kpi-lbl">Online</div></div>
+            <div class="kpi-box"><div id="pOffline" class="kpi-val" style="color:var(--err);">0</div><div class="kpi-lbl">Offline</div></div>
+            <div class="kpi-box"><div id="pTotal" class="kpi-val">0</div><div class="kpi-lbl">Total</div></div>
+          </div>
+          <div id="rosterBox" class="roster"></div>
+          <div class="action-bar">
+            <button class="btn btn-kill" onclick="logoutSelected()">Unlink Selected</button>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div class="surface">
+            <div class="surface-head"><span class="surface-title">GC Tags Override</span></div>
+            <div class="field"><label>Tag Numbers</label><textarea id="gcTags" placeholder="91xxxxxxxxxx, 91yyyyyyyyyy"></textarea></div>
+            <button class="btn btn-go" onclick="startGc(true)">Engage GC With Tags</button>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head"><span class="surface-title">Direct Feed (DM)</span></div>
+            <div class="field"><label>Numbers</label><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
+            <div class="field"><label>Delay</label><input id="dmDelay" type="number" value="5" min="1" /></div>
+            <div class="action-bar">
+              <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage DM</button>
+              <button class="btn btn-kill" onclick="stopDm()">Halt DM</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div class="surface">
+            <div class="surface-head"><span class="surface-title">Slide / Swipe Trigger</span></div>
+            <div class="field"><label>Target JID or Number</label><input id="slideTarget" placeholder="120363...@g.us or 91xxxxxxxxxx" /></div>
+            <div class="field"><label>Swipe Count (1-10)</label><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
+            <button class="btn btn-crimson" onclick="sendSlide()">Trigger Slide</button>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head"><span class="surface-title">Gana / Audio Player</span></div>
+            <div class="field"><label>Upload Audio File</label><input type="file" accept="audio/*" onchange="loadAudioFile(event)" /></div>
+            <div class="field">
+              <label>Or Audio URL</label>
+              <div class="inline-set">
+                <input id="audioUrl" placeholder="https://.../track.mp3" />
+                <button class="btn btn-ghost" onclick="loadAudioUrl()">Play</button>
+              </div>
+            </div>
+            <audio id="bgmPlayer" controls loop style="width:100%;margin-top:8px;"></audio>
+          </div>
+        </div>
+
+        <div class="surface">
+          <div class="surface-head"><span class="surface-title">Console</span><button class="btn btn-ghost" onclick="terminal.innerHTML=''">Clear</button></div>
+          <div id="terminal" class="console"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let authToken = localStorage.getItem('levi_token') || '';
+    let authMode = 'login';
+    let socket = null;
+    let cachedLines = [];
+    let latestAccounts = [];
+    let latestGroups = [];
+    let selectedPhone = '';
+    let isPremium = false;
+    let currentCount = 0;
+
+    const aizenVideo = document.getElementById('aizenVideo');
+    aizenVideo.addEventListener('canplay', () => aizenVideo.classList.add('ready'));
+
+    function showToast(msg, mode = '') {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.className = `toast-banner show ${mode}`;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.className = 'toast-banner'; }, 1800);
+    }
+
+    function toggleAuthMode() {
+      authMode = authMode === 'login' ? 'register' : 'login';
+      document.getElementById('authSubmitBtn').textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+      document.getElementById('authModeLabel').textContent = authMode === 'login' ? 'Register' : 'Sign In';
+    }
+
+    async function submitAuth() {
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const res = await fetch(authMode === 'register' ? '/api/register' : '/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user, pass })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        document.getElementById('loginError').textContent = data.error || 'Auth failed';
+        return;
+      }
+      authToken = data.token;
+      localStorage.setItem('levi_token', authToken);
+      applyPremium(Boolean(data.user?.premium));
+      connectSocket();
+    }
+
+    async function doLogout() {
+      if (authToken) {
+        await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
+      }
+      authToken = '';
+      localStorage.removeItem('levi_token');
+      applyPremium(false);
+      if (socket) socket.disconnect();
+      document.getElementById('mainShell').classList.add('hidden');
+      document.getElementById('loginGate').classList.remove('hidden');
+    }
+
+    function applyPremium(flag) {
+      isPremium = Boolean(flag);
+      document.body.classList.toggle('premium-mode', isPremium);
+      document.getElementById('tierChip').textContent = isPremium ? 'PREMIUM' : 'Normal';
+      document.getElementById('tierChip').className = `chip ${isPremium ? 'ok' : ''}`;
+      document.getElementById('premiumLockBox').classList.toggle('hidden', isPremium);
+      document.getElementById('premiumSuite').classList.toggle('hidden', !isPremium);
+      if (!isPremium) {
+        aizenVideo.pause();
+      }
+    }
+
+    async function unlockPremium() {
+      const key = document.getElementById('premiumPass').value.trim();
+      const res = await fetch('/api/premium/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ key })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        document.getElementById('premiumErr').textContent = data.error || 'Invalid key';
+        return;
+      }
+      applyPremium(true);
+      showToast('PREMIUM ACCESS UNLOCKED', 'go');
+    }
+
+    function switchTab(id) {
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function fmtCount(style, n) {
+      const tpl = String(style || '(count)').trim() || '(count)';
+      return /count/i.test(tpl) ? tpl.replace(/count/gi, String(n)) : `${tpl} ${n}`;
+    }
+
+    function syncPreview() {
+      const topOn = document.getElementById('gcTopEnabled').checked;
+      const bottomOn = document.getElementById('gcBottomEnabled').checked;
+      const topName = document.getElementById('gcTopName').value.trim();
+      const bottomName = document.getElementById('gcBottomName').value.trim();
+      const countOn = document.getElementById('countEnabled').checked;
+      const style = document.getElementById('countStyle').value;
+
+      const blocks = [];
+      if (topOn && topName) blocks.push(topName);
+      blocks.push('[line]');
+      if (bottomOn && bottomName) blocks.push(bottomName);
+      let out = blocks.join('\n');
+      if (countOn) out += `\n\n${fmtCount(style, currentCount + 1)}`;
+      document.getElementById('gcPreview').textContent = out;
+    }
+
+    function renderGroups(selectedJid = '') {
+      const sel = document.getElementById('gcGroupSelect');
+      if (!latestGroups.length) {
+        sel.innerHTML = '<option value="">Connect number to load groups...</option>';
+        return;
+      }
+      sel.innerHTML = latestGroups.map(g =>
+        `<option value="${g.jid}" ${g.jid === selectedJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`
+      ).join('');
+    }
+
+    function renderRoster() {
+      const box = document.getElementById('rosterBox');
+      const online = latestAccounts.filter(a => a.status === 'Online').length;
+      const total = latestAccounts.length;
+      const offline = Math.max(0, total - online);
+      document.getElementById('pOnline').textContent = String(online);
+      document.getElementById('pOffline').textContent = String(offline);
+      document.getElementById('pTotal').textContent = String(total);
+      document.getElementById('onChip').textContent = `Online ${online}`;
+      document.getElementById('offChip').textContent = `Offline ${offline}`;
+
+      if (!total) {
+        box.innerHTML = '<div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>';
+        return;
+      }
+      if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
+      box.innerHTML = latestAccounts.map(a =>
+        `<div class="roster-cell ${a.phone === selectedPhone ? 'selected' : ''}" onclick="selectPhone('${a.phone}')">
+          <span>+${a.phone}</span>
+          <span class="chip ${a.status === 'Online' ? 'ok' : 'err'}">${a.status === 'Online' ? 'ON' : 'OFF'}</span>
+        </div>`
+      ).join('');
+    }
+
+    function selectPhone(phone) {
+      selectedPhone = phone;
+      document.getElementById('pairPhone').value = phone;
+      renderRoster();
+    }
+
+    function connectSocket() {
+      document.getElementById('loginGate').classList.add('hidden');
+      document.getElementById('mainShell').classList.remove('hidden');
+      if (socket) socket.disconnect();
+      socket = io({ auth: { token: authToken } });
+      socket.on('connect_error', () => doLogout());
+      socket.on('premium_status', ({ premium }) => applyPremium(premium));
+      socket.on('groups_update', (groups) => {
+        latestGroups = Array.isArray(groups) ? groups : [];
+        renderGroups(document.getElementById('gcGroupSelect').value);
+      });
+      socket.on('pairing_code', ({ phone, code }) => {
+        const box = document.getElementById('pairingBox');
+        box.textContent = `+${phone}: ${code}`;
+        box.classList.add('show');
+        showToast('Pair Code Ready', 'go');
+      });
+      socket.on('log', ({ msg }) => {
+        const div = document.createElement('div');
+        div.textContent = msg;
+        terminal.appendChild(div);
+        terminal.scrollTop = terminal.scrollHeight;
+      });
+      socket.on('status_update', (s) => {
+        latestAccounts = Array.isArray(s.accounts) ? s.accounts : [];
+        currentCount = Number(s.msgCounter || 0);
+        document.getElementById('activeNumLabel').textContent = s.onlineCount ? `${s.onlineCount} Online` : 'Not Connected';
+        document.getElementById('linesChip').textContent = `Lines ${s.lineCount || 0}`;
+        document.getElementById('countChip').textContent = `Count ${currentCount}`;
+        document.getElementById('gcStateChip').textContent = s.gcRunning ? 'ACTIVE' : 'IDLE';
+        document.getElementById('gcStateChip').className = `chip ${s.gcRunning ? 'ok' : ''}`;
+        if (typeof s.countEnabled === 'boolean') document.getElementById('countEnabled').checked = s.countEnabled;
+        if (s.countStyle && document.activeElement !== document.getElementById('countStyle')) document.getElementById('countStyle').value = s.countStyle;
+        renderRoster();
+        renderGroups(s.gcSelectedJid || document.getElementById('gcGroupSelect').value);
+        syncPreview();
+      });
+    }
+
+    function pairBot() { socket.emit('pair_bot', { phone: document.getElementById('pairPhone').value.trim() }); }
+    function logoutSelected() { socket.emit('logout_bot', { phone: selectedPhone }); }
+    function refreshGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); }
+    function uploadLines() {
+      const f = document.getElementById('txtFile').files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = (e) => {
+        cachedLines = String(e.target.result || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        socket.emit('upload_lines', { lines: cachedLines });
+      };
+      r.readAsText(f);
+    }
+    function saveCount(reset) {
+      socket.emit('update_count_config', {
+        enabled: document.getElementById('countEnabled').checked,
+        style: document.getElementById('countStyle').value.trim() || '(count)',
+        reset
+      });
+    }
+    function updateGcDelay() { socket.emit('update_gc_delay', { delayMs: document.getElementById('gcDelay').value }); }
+    function startGc(withTags = false) {
+      socket.emit('start_gc_loop', {
+        senderPhone: selectedPhone,
+        groupJid: document.getElementById('gcGroupSelect').value,
+        tagNumbers: withTags && isPremium ? document.getElementById('gcTags').value : '',
+        topNameEnabled: document.getElementById('gcTopEnabled').checked,
+        topName: document.getElementById('gcTopName').value.trim(),
+        bottomNameEnabled: document.getElementById('gcBottomEnabled').checked,
+        bottomName: document.getElementById('gcBottomName').value.trim(),
+        delayMs: document.getElementById('gcDelay').value,
+        lines: cachedLines
+      });
+    }
+    function stopGc() { socket.emit('stop_gc_loop'); }
+    function startDm() {
+      socket.emit('start_dm_loop', {
+        senderPhone: selectedPhone,
+        dmNumbers: document.getElementById('dmNumbers').value,
+        topNameEnabled: document.getElementById('gcTopEnabled').checked,
+        topName: document.getElementById('gcTopName').value.trim(),
+        bottomNameEnabled: document.getElementById('gcBottomEnabled').checked,
+        bottomName: document.getElementById('gcBottomName').value.trim(),
+        delayMs: document.getElementById('dmDelay').value,
+        lines: cachedLines
+      });
+    }
+    function stopDm() { socket.emit('stop_dm_loop'); }
+    function sendSlide() {
+      socket.emit('send_slide_swipe', {
+        senderPhone: selectedPhone,
+        targetJid: document.getElementById('slideTarget').value.trim(),
+        count: document.getElementById('slideCount').value
+      });
+    }
+    function loadAudioFile(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const p = document.getElementById('bgmPlayer');
+      p.src = URL.createObjectURL(f);
+      p.play().catch(() => {});
+    }
+    function loadAudioUrl() {
+      const url = document.getElementById('audioUrl').value.trim();
+      if (!url) return;
+      const p = document.getElementById('bgmPlayer');
+      p.src = url;
+      p.play().catch(() => {});
+    }
+
+    syncPreview();
+    if (authToken) connectSocket();
+  </script>
+</body>
+</html>
