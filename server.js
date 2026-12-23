@@ -49,12 +49,40 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(STATES_DIR, { recursive: true });
 fs.mkdirSync(SESSION_ROOT, { recursive: true });
 
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '1mb' }));
+
+// Simple IP rate limiter for public auth & unlock endpoints
+const rateBuckets = new Map();
+function allowRate(ip, limit = 25, windowMs = 60_000) {
+  const now = Date.now();
+  const key = String(ip || 'unknown');
+  const rec = rateBuckets.get(key) || { count: 0, resetAt: now + windowMs };
+  if (now > rec.resetAt) {
+    rec.count = 0;
+    rec.resetAt = now + windowMs;
+  }
+  rec.count += 1;
+  rateBuckets.set(key, rec);
+  return rec.count <= limit;
+}
 
 const normalizeNum = (v) => String(v || '').replace(/\D/g, '');
 const jidKey = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const safeUserKey = (id) => String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+function writeJsonSafe(filePath, data) {
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, filePath);
+}
 
 function parseQuoteList(raw) {
   return String(raw || '')
@@ -131,7 +159,7 @@ function loadUsers() {
 }
 
 function saveUsers(users) {
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+  writeJsonSafe(USERS_FILE, users);
 }
 
 function setUserPremium(userId, isPremium) {
@@ -290,7 +318,7 @@ function saveUserState(rt) {
           }
         : null
     };
-    fs.writeFileSync(userStateFile(rt.userId), JSON.stringify(payload, null, 2));
+    writeJsonSafe(userStateFile(rt.userId), payload);
   } catch {}
 }
 
@@ -391,11 +419,7 @@ function broadcastUserState(userId) {
     dmRunning: Boolean(rt.dmJob?.active),
     dmTargetCount: rt.dmJob?.dmJids?.length || 0,
     gcDelayMs: rt.gcJob?.delayMs || rt.gcDelayMs || 5000,
-    dmDelayMs: rt.dmJob?.delayMs || rt.dmDelayMs || 5000,
-    gcTopName: rt.gcJob?.topName ?? rt.gcTopName ?? '',
-    gcBottomName: rt.gcJob?.bottomName ?? rt.gcBottomName ?? '',
-    gcTopNameEnabled: Boolean(rt.gcJob?.topNameEnabled ?? rt.gcTopNameEnabled),
-    gcBottomNameEnabled: Boolean(rt.gcJob?.bottomNameEnabled ?? rt.gcBottomNameEnabled)
+    dmDelayMs: rt.dmJob?.delayMs || rt.dmDelayMs || 5000
   });
   io.to(`user:${rt.userId}`).emit('groups_update', rt.groups);
 }
@@ -426,6 +450,7 @@ app.get('/health', (req, res) => {
 });
 
 app.post('/api/register', (req, res) => {
+  if (!allowRate(req.ip, 15, 60_000)) return res.status(429).json({ ok: false, error: 'Too many requests' });
   const username = String(req.body?.user || '').trim().toLowerCase();
   const password = String(req.body?.pass || '').trim();
   if (username.length < 3 || password.length < 6) {
@@ -453,6 +478,7 @@ app.post('/api/register', (req, res) => {
 });
 
 app.post('/api/login', (req, res) => {
+  if (!allowRate(req.ip, 25, 60_000)) return res.status(429).json({ ok: false, error: 'Too many requests' });
   const username = String(req.body?.user || '').trim().toLowerCase();
   const password = String(req.body?.pass || '').trim();
   const user = loadUsers().find((u) => u.username === username);
@@ -466,9 +492,10 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/premium/unlock', requireAuth, (req, res) => {
+  if (!allowRate(req.ip, 15, 60_000)) return res.status(429).json({ ok: false, error: 'Too many requests' });
   const key = String(req.body?.key || '').trim();
   if (!key || key !== PREMIUM_KEY) {
-    return res.status(403).json({ ok: false, error: 'Wrong PREMIUM ACCESS password' });
+    return res.status(403).json({ ok: false, error: 'Wrong PREMIUM password' });
   }
   setUserPremium(req.user.userId, true);
   req.user.premium = true;
@@ -522,18 +549,19 @@ async function buildGroupMentions(rt, groupJid, rawTagInputs, senderSock) {
   return { tagText: tagLabels.join(' '), mentions, details };
 }
 
-async function sendLineWithCustomGap(rt, senderEntry, targetJid, text, mentions = [], customDelayMs = 5000) {
-  if (!senderEntry?.sock || senderEntry.status !== 'Online') return false;
+async function sendLineWithCustomGap(rt, senderEntry, targetJid, text, mentions = [], customDelayMs = 5000, quoteMsg = null) {
+  if (!senderEntry?.sock || senderEntry.status !== 'Online') return null;
   try {
     const typingWait = Math.min(1800, Math.max(250, Math.floor(customDelayMs * 0.35)));
     await senderEntry.sock.sendPresenceUpdate('composing', targetJid).catch(() => {});
     await delay(typingWait);
     await senderEntry.sock.sendPresenceUpdate('paused', targetJid).catch(() => {});
-    await senderEntry.sock.sendMessage(targetJid, mentions.length ? { text, mentions } : { text });
-    return true;
+    const payload = mentions.length ? { text, mentions } : { text };
+    const opts = quoteMsg ? { quoted: quoteMsg } : undefined;
+    return await senderEntry.sock.sendMessage(targetJid, payload, opts);
   } catch (err) {
     emitUserLog(rt.userId, 'error', `[SEND ERROR +${senderEntry.phone}] ${err.message}`);
-    return false;
+    return null;
   }
 }
 
@@ -572,8 +600,8 @@ function runGcInterval(rt) {
         countVal: rt.msgCounter
       });
 
-      const ok = await sendLineWithCustomGap(rt, sender, rt.gcJob.groupJid, finalMsg, mentions, rt.gcJob.delayMs);
-      if (ok) {
+      const sent = await sendLineWithCustomGap(rt, sender, rt.gcJob.groupJid, finalMsg, mentions, rt.gcJob.delayMs);
+      if (sent) {
         broadcastUserState(rt.userId);
         emitUserLog(rt.userId, 'success', `[GC #${rt.msgCounter} +${sender.phone}] Line #${currentLineNum}${details.length ? ` | ${details.join(', ')}` : ''}`);
       }
@@ -614,8 +642,8 @@ function runDmInterval(rt) {
         countVal: rt.msgCounter
       });
 
-      const ok = await sendLineWithCustomGap(rt, sender, targetJid, finalMsg, [], rt.dmJob.delayMs);
-      if (ok) {
+      const sent = await sendLineWithCustomGap(rt, sender, targetJid, finalMsg, [], rt.dmJob.delayMs);
+      if (sent) {
         broadcastUserState(rt.userId);
         emitUserLog(rt.userId, 'success', `[DM #${rt.msgCounter} +${sender.phone}] Line #${currentLineNum} -> ${jidKey(targetJid)}`);
       }
@@ -758,14 +786,14 @@ io.on('connection', (socket) => {
     const clean = normalizeNum(phone);
     if (!clean || clean.length < 10) return emitUserLog(userId, 'error', '[ERROR] Enter valid number.');
     if (!isPremium() && rt.pairedNumbers.length >= 1 && !rt.pairedNumbers.includes(clean)) {
-      return emitUserLog(userId, 'error', '[PREMIUM] Unlock PREMIUM ACCESS for multi-account pairing.');
+      return emitUserLog(userId, 'error', '[PREMIUM] Unlock PREMIUM for multi-account pairing.');
     }
     emitUserLog(userId, 'info', `[PAIRING] Generating code for +${clean}...`);
     await connectWhatsAppForUser(rt, clean, true);
   });
 
   socket.on('logout_bot', async ({ phone } = {}) => {
-    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Unlink requires PREMIUM ACCESS.');
+    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Unlink requires PREMIUM.');
     const target = normalizeNum(phone) || [...rt.sessions.keys()][0] || '';
     if (!target) return;
     const entry = rt.sessions.get(target);
@@ -870,7 +898,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('start_dm_loop', ({ senderPhone, dmNumbers, delayMs, lines }) => {
-    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Direct Feed requires PREMIUM ACCESS.');
+    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Direct Feed requires PREMIUM.');
     if (Array.isArray(lines) && lines.length) {
       rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
     }
@@ -913,15 +941,22 @@ io.on('connection', (socket) => {
     broadcastUserState(userId);
   });
 
-  socket.on('send_slide_swipe', async ({ senderPhone, targetJid, count = 1, text = '' }) => {
-    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Slide/Swipe requires PREMIUM ACCESS.');
+  // Separate Slide (quoted/reply) vs Swipe (fast sequential)
+  socket.on('send_slide_swipe', async ({ senderPhone, targetJid, mode = 'slide', count = 1, text = '', lines = [] }) => {
+    if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Slide/Swipe requires PREMIUM.');
     const sender = getActiveSock(rt, senderPhone);
     const cleanTarget = String(targetJid || '').trim();
-    if (!sender || !cleanTarget) return emitUserLog(userId, 'error', '[SLIDE] Connect WhatsApp & select target.');
+    if (!sender || !cleanTarget) return emitUserLog(userId, 'error', '[SLIDE/SWIPE] Connect WhatsApp & select target.');
     const jid = cleanTarget.includes('@') ? cleanTarget : `${normalizeNum(cleanTarget)}@s.whatsapp.net`;
-    const pool = rt.lines.length ? rt.lines : [text || 'Slide'];
-    const total = Math.min(10, Math.max(1, Number(count) || 1));
 
+    if (Array.isArray(lines) && lines.length) {
+      rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
+    }
+    const pool = rt.lines.length ? rt.lines : [String(text || '').trim() || 'Slide'];
+    const total = Math.min(10, Math.max(1, Number(count) || 1));
+    const actionMode = mode === 'swipe' ? 'swipe' : 'slide';
+
+    let lastMsg = null;
     for (let i = 0; i < total; i++) {
       rt.msgCounter += 1;
       const body = formatOutgoingText({
@@ -935,13 +970,15 @@ io.on('connection', (socket) => {
         countStyle: rt.countStyle,
         countVal: rt.msgCounter
       });
-      await sendLineWithCustomGap(rt, sender, jid, body, [], MIN_CUSTOM_DELAY);
+      const quoteRef = actionMode === 'slide' ? lastMsg : null;
+      const sent = await sendLineWithCustomGap(rt, sender, jid, body, [], MIN_CUSTOM_DELAY, quoteRef);
+      if (sent) lastMsg = sent;
     }
     saveUserState(rt);
     broadcastUserState(userId);
-    emitUserLog(userId, 'success', `[SLIDE] Sent ${total} swipe msg(s) -> ${jidKey(jid)}`);
+    emitUserLog(userId, 'success', `[${actionMode.toUpperCase()}] Sent ${total} -> ${jidKey(jid)}`);
   });
 });
 
 restoreAllUsersSessions();
-server.listen(PORT, () => console.log(`${PANEL_BRAND} multi-user running on port ${PORT}`));
+server.listen(PORT, () => console.log(`${PANEL_BRAND} public multi-user running on port ${PORT}`));
