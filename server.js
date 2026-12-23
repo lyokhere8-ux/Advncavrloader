@@ -32,9 +32,13 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT || 3000);
 const PANEL_BRAND = 'LEVI SŌKYOKU';
 const PREMIUM_KEY = String(process.env.PREMIUM_KEY || 'LEVIDADDY09').trim();
+
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const ASSETS_DIR = path.join(PUBLIC_DIR, 'assets');
+const TRACKS_DIR = path.join(ASSETS_DIR, 'tracks');
 
 const DATA_DIR = path.join(__dirname, process.env.DATA_DIR || 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -45,6 +49,7 @@ const MIN_CUSTOM_DELAY = Number(process.env.MIN_CUSTOM_DELAY || 1000);
 const MAX_ACCOUNTS_PER_USER = Number(process.env.MAX_ACCOUNTS_PER_USER || 5);
 const MAX_LINES_PER_USER = Number(process.env.MAX_LINES_PER_USER || 5000);
 
+fs.mkdirSync(TRACKS_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(STATES_DIR, { recursive: true });
 fs.mkdirSync(SESSION_ROOT, { recursive: true });
@@ -56,8 +61,59 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
-app.use(express.static(path.join(__dirname, 'public')));
-app.use(express.json({ limit: '1mb' }));
+
+app.use(express.json({ limit: '2mb' }));
+
+// Static assets & tracks (JSON 404 instead of HTML on missing media)
+app.use('/assets', express.static(ASSETS_DIR, { fallthrough: false }));
+app.use(express.static(PUBLIC_DIR));
+
+app.use('/assets', (err, req, res, next) => {
+  if (err && err.status === 404) {
+    return res.status(404).json({ ok: false, error: 'Asset not found', path: req.originalUrl });
+  }
+  return next(err);
+});
+
+const CURATED_TRACK_META = [
+  { id: 'papaoutai', title: 'Papaoutai — Stromae', file: 'papaoutai.mp3' },
+  { id: 'happy-nation', title: 'Happy Nation', file: 'happy-nation.mp3' },
+  { id: 'lay-all-your-love', title: 'Lay All Your Love On Me', file: 'lay-all-your-love.mp3' },
+  { id: 'derniere-danse', title: 'Dernière Danse — Indila', file: 'derniere-danse.mp3' },
+  { id: 'morning-light', title: 'Morning Light — Forza Horizon', file: 'morning-light.mp3' }
+];
+
+app.get('/api/tracks', (req, res) => {
+  try {
+    const diskFiles = new Set(
+      fs
+        .readdirSync(TRACKS_DIR)
+        .filter((f) => /\.(mp3|ogg|wav|m4a)$/i.test(f))
+    );
+
+    const tracks = CURATED_TRACK_META.map((t) => ({
+      ...t,
+      available: diskFiles.has(t.file),
+      url: `/assets/tracks/${encodeURIComponent(t.file)}`
+    }));
+
+    for (const file of [...diskFiles].sort((a, b) => a.localeCompare(b))) {
+      if (!tracks.some((t) => t.file === file)) {
+        tracks.push({
+          id: file.replace(/\.[^.]+$/, ''),
+          title: file.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
+          file,
+          available: true,
+          url: `/assets/tracks/${encodeURIComponent(file)}`
+        });
+      }
+    }
+
+    return res.json({ ok: true, tracks });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 // Simple IP rate limiter for public auth & unlock endpoints
 const rateBuckets = new Map();
@@ -439,7 +495,7 @@ function requireAuth(req, res, next) {
   next();
 }
 
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 
 app.get('/health', (req, res) => {
   let anyOnline = false;
@@ -828,9 +884,26 @@ io.on('connection', (socket) => {
     broadcastUserState(userId);
   });
 
+  socket.on('update_gc_names', ({ topNameEnabled, topName, bottomNameEnabled, bottomName, targetName }) => {
+    if (typeof topNameEnabled === 'boolean') rt.gcTopNameEnabled = topNameEnabled;
+    if (typeof bottomNameEnabled === 'boolean') rt.gcBottomNameEnabled = bottomNameEnabled;
+    if (typeof topName === 'string') rt.gcTopName = topName.trim();
+    if (typeof bottomName === 'string') rt.gcBottomName = bottomName.trim();
+    if (!rt.gcTopName && typeof targetName === 'string') rt.gcTopName = targetName.trim();
+    if (rt.gcJob?.active) {
+      rt.gcJob.topNameEnabled = rt.gcTopNameEnabled;
+      rt.gcJob.bottomNameEnabled = rt.gcBottomNameEnabled;
+      rt.gcJob.topName = rt.gcTopName;
+      rt.gcJob.bottomName = rt.gcBottomName;
+    }
+    saveUserState(rt);
+    broadcastUserState(userId);
+  });
+
   socket.on('start_gc_loop', async ({
     senderPhone,
     groupJid,
+    gcTarget,
     tagNumbers,
     topName,
     bottomName,
@@ -846,7 +919,7 @@ io.on('connection', (socket) => {
     const sender = getActiveSock(rt, senderPhone);
     if (!sender) return emitUserLog(userId, 'error', '[ERROR] Pair WhatsApp first.');
 
-    const selectedJid = String(groupJid || '').trim();
+    const selectedJid = String(groupJid || gcTarget || '').trim();
     if (!selectedJid.endsWith('@g.us')) {
       return emitUserLog(userId, 'error', '[ERROR] Select a fetched GC from the list.');
     }
@@ -897,7 +970,24 @@ io.on('connection', (socket) => {
     broadcastUserState(userId);
   });
 
-  socket.on('start_dm_loop', ({ senderPhone, dmNumbers, delayMs, lines }) => {
+  socket.on('update_dm_target_name', ({ topNameEnabled, targetName }) => {
+    if (typeof topNameEnabled === 'boolean') rt.dmTopNameEnabled = topNameEnabled;
+    if (typeof targetName === 'string') rt.dmTopName = targetName.trim();
+    if (rt.dmJob?.active) {
+      rt.dmJob.topNameEnabled = rt.dmTopNameEnabled;
+      rt.dmJob.topName = rt.dmTopName;
+    }
+    saveUserState(rt);
+  });
+
+  socket.on('update_dm_delay', ({ delayMs }) => {
+    const customMs = parseCustomDelayMs(delayMs, 5000);
+    rt.dmDelayMs = customMs;
+    if (rt.dmJob?.active) { rt.dmJob.delayMs = customMs; runDmInterval(rt); }
+    saveUserState(rt);
+  });
+
+  socket.on('start_dm_loop', ({ senderPhone, dmNumbers, topNameEnabled, targetName, delayMs, lines }) => {
     if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Direct Feed requires PREMIUM.');
     if (Array.isArray(lines) && lines.length) {
       rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
@@ -917,10 +1007,10 @@ io.on('connection', (socket) => {
       active: true,
       senderPhone: sender.phone,
       dmJids: cleanNumbers.map((n) => `${n}@s.whatsapp.net`),
-      topName: rt.gcTopName,
-      bottomName: rt.gcBottomName,
-      topNameEnabled: rt.gcTopNameEnabled,
-      bottomNameEnabled: rt.gcBottomNameEnabled,
+      topName: typeof targetName === 'string' ? targetName.trim() : rt.dmTopName,
+      bottomName: rt.dmBottomName,
+      topNameEnabled: typeof topNameEnabled === 'boolean' ? topNameEnabled : rt.dmTopNameEnabled,
+      bottomNameEnabled: rt.dmBottomNameEnabled,
       delayMs: customMs,
       lineIndex: 0,
       targetIndex: 0,
@@ -981,4 +1071,7 @@ io.on('connection', (socket) => {
 });
 
 restoreAllUsersSessions();
-server.listen(PORT, () => console.log(`${PANEL_BRAND} public multi-user running on port ${PORT}`));
+server.listen(PORT, () => {
+  const existingTracks = fs.readdirSync(TRACKS_DIR).filter((f) => /\.(mp3|ogg|wav|m4a)$/i.test(f));
+  console.log(`${PANEL_BRAND} public multi-user running on port ${PORT} | Tracks: ${existingTracks.length ? existingTracks.join(', ') : 'NONE'}`);
+});
