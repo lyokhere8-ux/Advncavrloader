@@ -1,0 +1,15 @@
+{
+  "name": "levi-sokyoku",
+  "version": "10.0.0",
+  "description": "LEVI SOKYOKU multi-user WhatsApp control panel",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "baileys": "latest",
+    "express": "^4.21.2",
+    "pino": "^9.5.0",
+    "socket.io": "^4.8.1"
+  }
+}
