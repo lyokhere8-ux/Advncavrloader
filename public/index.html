@@ -10,958 +10,595 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --void: #04070b;
-      --obsidian: #081018;
-      --panel: rgba(11, 19, 28, 0.92);
-      --rail: #122130;
-      --line: rgba(6, 182, 212, 0.28);
-      --crimson: #06b6d4;
-      --ember: #22d3ee;
-      --gold: #06b6d4;
-      --text: #ecfeff;
-      --dim: #7fa0b0;
+      --bg: #050911;
+      --surface: #0b1320;
+      --surface-2: #101c2e;
+      --line: rgba(34, 211, 238, 0.22);
+      --accent: #06b6d4;
+      --accent-soft: #22d3ee;
+      --text: #eefaff;
+      --muted: #84a4b5;
       --ok: #10b981;
       --err: #fb7185;
     }
 
     body.premium-mode {
-      --void: #06050c;
-      --obsidian: #110c07;
-      --panel: rgba(20, 14, 9, 0.92);
-      --rail: #2a1d0d;
-      --line: rgba(245, 158, 11, 0.36);
-      --crimson: #f59e0b;
-      --ember: #fbbf24;
-      --gold: #f59e0b;
+      --bg: #090704;
+      --surface: #140f08;
+      --surface-2: #1f170c;
+      --line: rgba(245, 158, 11, 0.28);
+      --accent: #f59e0b;
+      --accent-soft: #fbbf24;
       --text: #fffbeb;
-      --dim: #c4a777;
+      --muted: #c8ad7e;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
     body {
-      background:
-        radial-gradient(ellipse 80% 42% at 50% -8%, rgba(6, 182, 212, 0.22), transparent 72%),
-        var(--void);
+      background: var(--bg);
       color: var(--text);
-      font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
       min-height: 100vh;
       overflow-x: hidden;
-      transition: background 0.45s ease;
+      transition: background 0.35s ease, color 0.35s ease;
     }
 
-    body.premium-mode {
-      background:
-        radial-gradient(ellipse 80% 45% at 50% -8%, rgba(245, 158, 11, 0.24), transparent 72%),
-        var(--void);
-    }
-
-    .reiatsu-field { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+    .bg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
     .bg-video {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-      opacity: 0; transition: opacity 0.55s ease; filter: brightness(0.45) contrast(1.14);
+      opacity: 0; transition: opacity 0.45s ease; filter: brightness(0.32) contrast(1.1);
     }
-    .bg-video.active-bg { opacity: 0.42; }
-    #beamCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .bg-video.show { opacity: 0.35; }
+    #auraCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-    .spark {
-      position: absolute; bottom: -14px; width: 4px; height: 4px; border-radius: 50%;
-      background: var(--ember); box-shadow: 0 0 12px var(--crimson);
-      opacity: 0; animation: sparkRise var(--dur, 9s) linear var(--delay, 0s) infinite;
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -150%); z-index: 200;
+      padding: 9px 16px; border-radius: 999px; background: var(--surface);
+      border: 1px solid var(--accent); font-size: 0.74rem; font-weight: 800;
+      letter-spacing: 0.1em; text-transform: uppercase; opacity: 0; transition: 0.25s ease;
     }
-    @keyframes sparkRise {
-      0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0; }
-      15% { opacity: 0.85; }
-      80% { opacity: 0.45; }
-      100% { transform: translate3d(var(--drift, 28px), -105vh, 0) scale(1.25); opacity: 0; }
-    }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    .toast.ok { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
+    .toast.warn { border-color: rgba(245, 158, 11, 0.7); color: #fde68a; }
 
-    .tap-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
-    .tap-ring {
-      position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
-      border: 1.5px solid var(--ember);
-      box-shadow: 0 0 16px var(--crimson), inset 0 0 8px var(--crimson);
-      animation: tapRingOut 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .breach {
+      position: fixed; inset: 0; z-index: 180; display: grid; place-items: center;
+      background: rgba(5, 9, 17, 0.94); opacity: 0; pointer-events: none; transition: opacity 0.2s;
     }
-    @keyframes tapRingOut {
-      0% { transform: scale(0.25); opacity: 0.95; }
-      100% { transform: scale(3.4); opacity: 0; }
-    }
+    .breach.active { opacity: 1; pointer-events: all; }
+    .breach-title { font-family: 'Cinzel', serif; font-size: clamp(1.3rem, 4vw, 2rem); font-weight: 900; letter-spacing: 0.22em; color: var(--accent-soft); }
 
-    .toast-banner {
-      position: fixed; top: 16px; left: 50%; transform: translate(-50%, -140%); z-index: 160;
-      padding: 10px 18px; border-radius: 999px; background: var(--obsidian);
-      border: 1px solid var(--crimson); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), 0 0 24px var(--crimson);
-      font-size: 0.76rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
-      color: var(--text); opacity: 0; pointer-events: none;
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
-    }
-    .toast-banner.show { transform: translate(-50%, 0); opacity: 1; }
-    .toast-banner.go { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
-    .toast-banner.warn { border-color: rgba(245, 158, 11, 0.7); color: #fde68a; }
-
-    .breach-curtain {
-      position: fixed; inset: 0; z-index: 140; display: grid; place-items: center;
-      background: radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.22), rgba(4, 7, 11, 0.97) 68%), var(--void);
-      opacity: 0; pointer-events: none; transition: opacity 0.28s ease;
-    }
-    body.premium-mode .breach-curtain {
-      background: radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.25), rgba(6, 5, 12, 0.97) 68%), var(--void);
-    }
-    .breach-curtain.active { opacity: 1; pointer-events: all; }
-    .breach-beam {
-      position: absolute; left: -30%; right: -30%; height: 3px;
-      background: var(--crimson); box-shadow: 0 0 32px var(--crimson), 0 0 68px var(--ember);
-      transform: scaleX(0); opacity: 0;
-    }
-    .breach-curtain.active .breach-beam { animation: beamSlash 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    @keyframes beamSlash {
-      0% { transform: scaleX(0.1) rotate(-10deg); opacity: 0; }
-      25% { transform: scaleX(1.1) rotate(-2deg); opacity: 1; }
-      75% { transform: scaleX(1.25) rotate(0deg); opacity: 1; }
-      100% { transform: scaleX(1.5) rotate(0deg); opacity: 0; }
-    }
-    .breach-ring {
-      position: absolute; width: 144px; height: 144px; transform: rotate(45deg);
-      border: 2px solid var(--crimson); box-shadow: 0 0 36px var(--crimson); opacity: 0;
-    }
-    .breach-curtain.active .breach-ring { animation: ringExpand 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    @keyframes ringExpand { 0% { transform: rotate(45deg) scale(0.35); opacity: 0.95; } 100% { transform: rotate(225deg) scale(3.4); opacity: 0; } }
-    .breach-copy { position: relative; z-index: 2; text-align: center; padding: 0 20px; }
-    .breach-title { font-family: 'Cinzel', serif; font-size: clamp(1.45rem, 5vw, 2.35rem); font-weight: 900; letter-spacing: 0.3em; color: var(--ember); text-shadow: 0 0 26px var(--crimson); }
-    .breach-sub { margin-top: 10px; font-size: 0.76rem; font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--text); animation: subPulse 0.85s ease-in-out infinite alternate; }
-    @keyframes subPulse { from { opacity: 0.45; transform: translateY(2px); } to { opacity: 1; transform: translateY(-2px); } }
-
-    .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
     .gate-card {
-      position: relative; width: 100%; max-width: 416px;
-      background: var(--panel); backdrop-filter: blur(14px);
-      border: 1px solid var(--line); border-top: 2px solid var(--crimson); border-radius: 24px;
-      padding: 28px 24px 24px;
-      box-shadow: 0 26px 75px rgba(0, 0, 0, 0.88), 0 0 48px rgba(6, 182, 212, 0.16);
-      animation: gateEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+      width: 100%; max-width: 390px; background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(14px);
+      border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 20px; padding: 24px;
     }
-    .gate-card.shake { animation: sealReject 0.44s both; border-top-color: var(--err); }
-    .gate-card.unlocking { animation: gateBreak 0.42s forwards; }
-    @keyframes gateEnter { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    @keyframes sealReject { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(5px); } }
-    @keyframes gateBreak { 0% { opacity: 1; } 55% { transform: scale(1.04); filter: brightness(1.45); } 100% { opacity: 0; transform: scale(0.94) translateY(-14px); } }
+    body.premium-mode .gate-card { background: rgba(20, 15, 8, 0.92); }
+    .brand { font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.18em; color: var(--accent-soft); }
 
-    .seal-wrap { position: relative; width: 146px; height: 146px; margin: 0 auto 14px; display: grid; place-items: center; cursor: pointer; }
-    .seal-halo { position: absolute; inset: 10px; transform: rotate(45deg); border-radius: 18px; background: radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 72%); animation: haloBreath 3.2s ease-in-out infinite; }
-    .seal-orbit { position: absolute; inset: 18px; transform: rotate(45deg); border: 1.5px solid var(--crimson); box-shadow: 0 0 24px rgba(6, 182, 212, 0.28); animation: diamondPulse 3.4s ease-in-out infinite; }
-    @keyframes diamondPulse { 0%, 100% { transform: rotate(45deg) scale(0.94); opacity: 0.7; } 50% { transform: rotate(45deg) scale(1.07); opacity: 1; } }
-    .seal-flare { position: absolute; inset: 12px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--ember), transparent) center / 100% 1.5px no-repeat, linear-gradient(0deg, transparent, var(--crimson), transparent) center / 1.5px 100% no-repeat; animation: flarePulse 2.4s ease-in-out infinite; }
-    @keyframes flarePulse { 0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.35; } 50% { transform: scale(1.14) rotate(45deg); opacity: 1; } }
-    .seal-pulse-ring { position: absolute; inset: 16px; transform: rotate(45deg); border: 1.5px solid var(--ember); opacity: 0; pointer-events: none; }
-    .seal-wrap.boost .seal-pulse-ring { animation: sealShock 0.9s ease-out infinite; }
-    @keyframes sealShock { 0% { transform: rotate(45deg) scale(0.75); opacity: 0.95; } 100% { transform: rotate(45deg) scale(1.42); opacity: 0; } }
-    @keyframes haloBreath { 0%, 100% { transform: rotate(45deg) scale(0.92); opacity: 0.55; } 50% { transform: rotate(45deg) scale(1.14); opacity: 1; } }
-    .seal-svg { width: 118px; height: 118px; position: relative; z-index: 2; filter: drop-shadow(0 0 16px var(--crimson)); transition: transform 0.35s ease; }
-    .seal-wrap.boost .seal-svg { transform: scale(1.14); filter: drop-shadow(0 0 28px var(--ember)); }
-    .seal-core { position: absolute; width: 13px; height: 13px; border-radius: 2px; transform: rotate(45deg); background: var(--ember); box-shadow: 0 0 18px var(--crimson); animation: corePulse 2.2s ease-in-out infinite; z-index: 3; }
-    @keyframes corePulse { 0%, 100% { transform: rotate(45deg) scale(0.9); } 50% { transform: rotate(225deg) scale(1.25); } }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+      color: var(--text); padding: 10px 12px; font-size: 0.88rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 70px; resize: vertical; }
 
-    .gate-title, .brand-name { font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.22em; color: var(--ember); text-shadow: 0 0 18px rgba(6, 182, 212, 0.35); }
-    .gate-title { text-align: center; font-size: 1.28rem; }
-    .gate-sub { text-align: center; font-size: 0.7rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); margin: 5px 0 20px; }
-
-    .field { position: relative; margin-bottom: 13px; }
-    .field label { display: block; font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 6px; }
-    .field:focus-within label { color: var(--ember); }
-
-    /* New Password Equalizer / Reiatsu Wave Animation */
-    .pass-wrap { position: relative; display: flex; align-items: center; overflow: hidden; border-radius: 12px; }
-    .pass-wrap input { padding-right: 46px; }
-    .eye-btn { position: absolute; right: 7px; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--obsidian); color: var(--ember); display: grid; place-items: center; cursor: pointer; z-index: 2; }
     .pass-wave {
-      display: flex; align-items: flex-end; justify-content: space-between; gap: 4px;
-      height: 22px; margin-top: 8px; padding: 3px 6px;
-      background: var(--void); border: 1px solid var(--line); border-radius: 9px;
+      display: flex; align-items: flex-end; gap: 3px; height: 18px; margin-top: 6px; padding: 3px 6px;
+      background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
     }
-    .wave-bar {
-      flex: 1; height: 4px; border-radius: 999px; background: var(--rail);
-      transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;
+    .wave-bar { flex: 1; height: 3px; border-radius: 999px; background: var(--surface-2); transition: 0.18s; }
+    .wave-bar.lit { background: var(--accent-soft); }
+
+    .shell { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 14px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(12px);
+      border: 1px solid var(--line); border-radius: 16px;
     }
-    .wave-bar.active {
-      background: linear-gradient(180deg, var(--ember), var(--crimson));
-      box-shadow: 0 0 8px var(--crimson);
-      animation: eqBounce 0.9s ease-in-out var(--wd, 0s) infinite alternate;
-    }
-    @keyframes eqBounce {
-      0% { transform: scaleY(0.55); }
-      100% { transform: scaleY(1.25); }
-    }
-
-    input, select, textarea { width: 100%; background: var(--void); border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 11px 13px; font-size: 0.9rem; outline: none; transition: 0.2s; }
-    input:focus, select:focus, textarea:focus { border-color: var(--crimson); box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.18); }
-    body.premium-mode input:focus, body.premium-mode select:focus, body.premium-mode textarea:focus { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
-    textarea { min-height: 76px; resize: vertical; }
-
-    .dropzone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border: 1.5px dashed var(--line); border-radius: 14px; background: var(--void); cursor: pointer; text-align: center; }
-    .dropzone input { display: none; }
-    .drop-file { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--ember); }
-
-    .shell { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 18px 16px 64px; animation: shellRise 0.45s both; }
-    @keyframes shellRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: var(--obsidian); border: 1px solid var(--line); border-radius: 18px; }
-    .brand-mark { display: flex; align-items: center; gap: 12px; }
-    .mini-seal { width: 32px; height: 32px; }
-    .metrics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-    .chip { padding: 6px 11px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--rail); border: 1px solid var(--line); color: var(--text); transition: 0.2s; }
-    .chip.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.45); animation: pulseOk 2.6s ease-in-out infinite; }
+    body.premium-mode .topbar { background: rgba(20, 15, 8, 0.92); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line); }
+    .chip.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.45); }
     .chip.err { color: var(--err); border-color: rgba(251, 113, 133, 0.4); }
-    .chip.hit { transform: scale(1.16); box-shadow: 0 0 18px var(--crimson); }
-    @keyframes pulseOk { 0%, 100% { box-shadow: 0 0 0 rgba(16, 185, 129, 0); } 50% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.25); } }
 
-    .nav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+    .nav {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin: 12px 0;
+    }
     .tabs {
-      display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px;
-      background: var(--obsidian); border: 1px solid var(--line); border-radius: 999px; scrollbar-width: none;
+      display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 5px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 999px; scrollbar-width: none;
     }
     .tabs::-webkit-scrollbar { display: none; }
-    .tab-btn {
-      position: relative; flex: 0 0 auto; overflow: hidden; background: transparent; color: var(--dim);
-      border: 1px solid transparent; border-radius: 999px; padding: 9px 16px; font-size: 0.76rem;
-      font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer;
+    .tab {
+      flex: 0 0 auto; background: transparent; color: var(--muted); border: none;
+      border-radius: 999px; padding: 7px 13px; font-size: 0.72rem; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
     }
-    .tab-btn.active { background: var(--crimson); color: #050608; box-shadow: 0 0 16px var(--crimson); }
-    .tab-btn.active::after {
-      content: ''; position: absolute; left: 22%; right: 22%; bottom: 2px; height: 2px;
-      border-radius: 999px; background: #050608;
+    .tab.active { background: var(--accent); color: #050911; }
+
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .btn { border: none; border-radius: 10px; padding: 9px 14px; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+    .btn-accent { background: var(--accent); color: #050911; }
+    .btn-ghost { background: var(--surface-2); color: var(--accent-soft); border: 1px solid var(--line); }
+    .btn-go { background: var(--ok); color: #050911; }
+    .btn-kill { background: rgba(251, 113, 133, 0.16); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.4); }
+
+    .panel {
+      background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(12px);
+      border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px;
     }
-    .tab-btn:active { transform: scale(0.93); }
-
-    .action-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .sword-btn {
-      display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
-      background: var(--obsidian); border: 2px solid var(--crimson); color: var(--text);
-      font-family: 'Cinzel', serif; font-size: 0.76rem; font-weight: 900; letter-spacing: 0.14em; cursor: pointer;
-      box-shadow: 0 0 24px var(--crimson); animation: swordGlow 2.4s ease-in-out infinite;
-    }
-    @keyframes swordGlow { 0%, 100% { box-shadow: 0 0 14px var(--crimson); } 50% { box-shadow: 0 0 32px var(--crimson); } }
-
-    .workspace { display: grid; grid-template-columns: 1fr 295px; gap: 14px; align-items: start; }
-    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
-
-    .side-dock {
-      position: sticky; top: 14px;
-      background: var(--panel); backdrop-filter: blur(12px);
-      border: 1px solid var(--line); border-radius: 18px; padding: 16px;
-    }
-    .dock-title { font-family: 'Cinzel', serif; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.14em; color: var(--ember); margin-bottom: 10px; }
-    .dock-controls { display: flex; gap: 8px; margin-top: 10px; }
-
+    body.premium-mode .panel { background: rgba(20, 15, 8, 0.92); }
+    .panel-title { font-family: 'Cinzel', serif; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.14em; color: var(--accent-soft); margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
     .pane { display: none; }
-    .pane.active { display: block; animation: paneReveal 0.34s both; }
-    @keyframes paneReveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .pane.active { display: block; }
 
-    .surface { position: relative; overflow: hidden; background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; transition: 0.2s; }
-    .surface.touched { transform: scale(0.985); border-color: var(--crimson); box-shadow: 0 0 30px rgba(6, 182, 212, 0.24); }
-    .surface.engage-pulse { animation: engageWave 0.75s cubic-bezier(0.16, 1, 0.3, 1); }
-    @keyframes engageWave { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); border-color: var(--ok); } 100% { box-shadow: 0 0 0 18px rgba(16, 185, 129, 0); } }
-    .surface.halt-pulse { animation: haltRecoil 0.42s ease; }
-    @keyframes haltRecoil { 0%, 100% { transform: translateX(0); border-color: var(--line); } 25% { transform: translateX(-6px); border-color: var(--err); } 75% { transform: translateX(6px); border-color: var(--err); } }
+    .drop {
+      display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px;
+      border: 1.5px dashed var(--line); border-radius: 12px; background: var(--bg); cursor: pointer; text-align: center;
+    }
+    .drop input { display: none; }
+    .switch { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; cursor: pointer; }
+    .switch input { display: none; }
+    .track { width: 40px; height: 22px; border-radius: 999px; background: var(--surface-2); position: relative; }
+    .track::after { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); position: absolute; top: 3px; left: 3px; transition: 0.2s; }
+    .switch input:checked + .track { background: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(18px); background: #050911; }
 
-    .surface-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
-    .surface-title { font-family: 'Cinzel', serif; font-size: 0.82rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); }
-    .split-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-    .kpi-box { background: var(--void); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center; }
-    .kpi-val { font-size: 1.4rem; font-weight: 900; color: var(--ember); }
-    .kpi-lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim); margin-top: 4px; }
+    .preview { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--bg); border-left: 3px solid var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; white-space: pre-line; }
+    .pair-box { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--accent); text-align: center; font-family: 'JetBrains Mono', monospace; font-weight: 800; color: var(--accent-soft); display: none; }
+    .pair-box.show { display: block; }
 
-    .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; background: var(--void); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; cursor: pointer; user-select: none; }
-    .switch-row input { display: none; }
-    .track { width: 44px; height: 24px; background: var(--rail); border: 1px solid var(--line); border-radius: 999px; position: relative; transition: 0.25s; }
-    .track::after { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--dim); position: absolute; top: 2px; left: 2px; transition: 0.25s; }
-    .switch-row input:checked + .track { background: var(--crimson); border-color: var(--ember); box-shadow: 0 0 14px var(--crimson); }
-    .switch-row input:checked + .track::after { transform: translateX(20px); background: #050608; }
+    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+    .acct { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+    .acct.sel { border-color: var(--accent); }
 
-    .inline-set { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-    .btn { position: relative; overflow: hidden; border: none; border-radius: 12px; padding: 11px 16px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; cursor: pointer; transition: transform 0.14s, filter 0.18s; }
-    .btn:active { transform: scale(0.94); }
-    .ripple { position: absolute; border-radius: 50%; transform: scale(0); background: rgba(255, 255, 255, 0.36); animation: rippleBurst 0.54s ease-out forwards; pointer-events: none; }
-    @keyframes rippleBurst { to { transform: scale(3.7); opacity: 0; } }
-    .btn-crimson { background: var(--crimson); color: #050608; }
-    .btn-ghost { background: var(--rail); color: var(--ember); border: 1px solid var(--line); }
-    .btn-kill { background: rgba(251, 113, 133, 0.18); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.45); }
-    .btn-go { background: var(--ok); color: #050608; }
-    .action-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .console { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; height: 300px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+    .l-ok { color: var(--accent-soft); } .l-err { color: var(--err); } .l-info { color: var(--muted); }
+    .err { color: var(--err); font-size: 0.78rem; margin-top: 6px; }
 
-    .ticker { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--void); border-left: 3px solid var(--crimson); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; white-space: pre-line; color: var(--text); }
-    .pair-code { position: relative; overflow: hidden; margin-top: 12px; padding: 14px 12px; border-radius: 12px; background: var(--rail); border: 1px solid var(--crimson); text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 1.15rem; font-weight: 900; letter-spacing: 0.2em; color: var(--ember); display: none; }
-    .pair-code.reveal { display: block; animation: pairDecode 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
-    @keyframes pairDecode { 0% { opacity: 0; transform: scale(0.84) translateY(10px); filter: blur(6px); } 65% { transform: scale(1.04); filter: blur(0); } 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 28px var(--crimson); } }
-
-    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
-    .roster-cell { background: var(--void); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; display: flex; justify-content: space-between; align-items: center; font-size: 0.83rem; cursor: pointer; transition: 0.16s; }
-    .roster-cell.selected { border-color: var(--crimson); box-shadow: 0 0 14px var(--crimson); }
-
-    .console { background: var(--void); border: 1px solid var(--line); border-radius: 14px; padding: 14px; height: 320px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.55; }
-    .l-ok { color: var(--ember); } .l-err { color: #fb7185; } .l-info { color: var(--dim); }
-    .err-msg { color: var(--err); font-size: 0.8rem; margin-top: 8px; }
-
-    .modal { position: fixed; inset: 0; z-index: 150; background: rgba(4, 7, 11, 0.86); backdrop-filter: blur(12px); display: none; place-items: center; padding: 20px; }
+    .modal { position: fixed; inset: 0; z-index: 190; background: rgba(5, 9, 17, 0.85); display: none; place-items: center; padding: 20px; }
     .modal.open { display: grid; }
-    .modal-card { width: 100%; max-width: 390px; background: var(--obsidian); border: 1.5px solid var(--crimson); border-radius: 22px; padding: 24px; }
+    .modal-card { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--accent); border-radius: 18px; padding: 20px; }
     .hidden { display: none; }
   </style>
 </head>
-<body class="aura-aizen" data-stage="gate">
-  <div id="reiatsuField" class="reiatsu-field" aria-hidden="true">
-    <video id="aizenVideo" class="bg-video active-bg" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
+<body>
+  <div class="bg-layer" aria-hidden="true">
+    <video id="aizenVideo" class="bg-video show" autoplay loop muted playsinline src="/assets/aizen-bg.mp4"></video>
     <video id="uraharaVideo" class="bg-video" autoplay loop muted playsinline src="/assets/urahara-bankai.mp4"></video>
-    <canvas id="beamCanvas"></canvas>
+    <canvas id="auraCanvas"></canvas>
   </div>
-  <div id="tapLayer" class="tap-layer" aria-hidden="true"></div>
-  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast"></div>
+  <div id="breach" class="breach"><div id="breachTitle" class="breach-title">LEVI SŌKYOKU</div></div>
 
-  <div id="breachCurtain" class="breach-curtain" aria-hidden="true">
-    <div class="breach-ring"></div>
-    <div class="breach-beam"></div>
-    <div class="breach-copy">
-      <div id="breachTitle" class="breach-title">LEVI SŌKYOKU</div>
-      <div id="breachSub" class="breach-sub">Seal Shattered • Opening Command Deck</div>
-    </div>
-  </div>
-
-  <div id="premiumModal" class="modal">
+  <div id="proModal" class="modal">
     <div class="modal-card">
-      <div class="brand-name" style="font-size:1.08rem;margin-bottom:10px;">PREMIUM ACCESS</div>
-      <div class="field"><input id="modalPremiumPass" type="password" placeholder="Enter password" /></div>
-      <div class="action-bar">
-        <button class="btn btn-crimson" style="flex:1;" onclick="unlockPremium()">Break Seal</button>
-        <button class="btn btn-ghost" onclick="closePremiumModal()">Close</button>
+      <div class="brand" style="margin-bottom:10px;">PREMIUM SEAL</div>
+      <div class="field"><input id="proKey" type="password" placeholder="Enter password" /></div>
+      <div class="actions">
+        <button class="btn btn-accent" style="flex:1;" onclick="unlockPro()">Unlock</button>
+        <button class="btn btn-ghost" onclick="closeProModal()">Close</button>
       </div>
-      <div id="modalPremiumErr" class="err-msg"></div>
+      <div id="proErr" class="err"></div>
     </div>
   </div>
 
   <section id="loginGate" class="gate">
-    <div id="gateCard" class="gate-card">
-      <div id="sealWrap" class="seal-wrap" title="Tap to surge reiatsu">
-        <div class="seal-halo"></div>
-        <div class="seal-orbit"></div>
-        <div class="seal-pulse-ring"></div>
-        <div class="seal-flare"></div>
-        <svg class="seal-svg" viewBox="0 0 120 120" fill="none">
-          <path d="M22 98 L98 22" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
-          <path d="M98 98 L22 22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.8" />
-          <path d="M76 22 L98 44" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" />
-          <path d="M22 76 L44 98" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" />
-        </svg>
-        <div class="seal-core"></div>
-      </div>
-
-      <div class="gate-title">LEVI SŌKYOKU</div>
-      <div class="gate-sub">Aizen Reiatsu Authentication</div>
-
-      <div class="field">
-        <label>User</label>
-        <input type="text" id="loginUser" placeholder="Enter user" autocomplete="username" />
-      </div>
+    <div class="gate-card">
+      <div class="brand" style="text-align:center;font-size:1.25rem;margin-bottom:4px;">LEVI SŌKYOKU</div>
+      <div style="text-align:center;font-size:0.7rem;color:var(--muted);letter-spacing:0.14em;margin-bottom:16px;">MULTI-USER PANEL</div>
+      <div class="field"><label>User</label><input id="loginUser" autocomplete="username" /></div>
       <div class="field">
         <label>Password</label>
-        <div class="pass-wrap">
-          <input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password" oninput="updatePassWave()" />
-          <button type="button" class="eye-btn" id="eyeBtn" aria-label="Toggle password" onclick="togglePassVisibility()">👁</button>
-        </div>
-        <div id="passWave" class="pass-wave" aria-hidden="true"></div>
+        <input id="loginPass" type="password" autocomplete="current-password" oninput="updateWave()" />
+        <div id="passWave" class="pass-wave"></div>
       </div>
-      <button class="btn btn-crimson" style="width:100%;margin-top:8px;" onclick="doLogin()">Break Seal</button>
-      <div id="loginError" class="err-msg"></div>
+      <div class="actions" style="margin-top:10px;">
+        <button class="btn btn-accent" style="flex:1;" onclick="auth('login')">Login</button>
+        <button class="btn btn-ghost" onclick="auth('register')">Register</button>
+      </div>
+      <div id="loginErr" class="err"></div>
     </div>
   </section>
 
-  <main id="mainShell" class="shell hidden">
+  <main id="shell" class="shell hidden">
     <header class="topbar">
-      <div class="brand-mark">
-        <svg class="mini-seal" viewBox="0 0 120 120" fill="none">
-          <path d="M24 96 L96 24" stroke="currentColor" stroke-width="6" stroke-linecap="round" />
-          <path d="M96 96 L24 24" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
-        </svg>
-        <div>
-          <div class="brand-name">LEVI SŌKYOKU</div>
-          <div id="activeNumLabel" style="font-size:0.72rem;color:var(--dim);">Not Connected</div>
-        </div>
+      <div>
+        <div class="brand">LEVI SŌKYOKU</div>
+        <div id="activeAcctLabel" style="font-size:0.72rem;color:var(--muted);">No account selected</div>
       </div>
-
-      <div class="metrics">
+      <div class="chips">
         <span id="connChip" class="chip err">Offline</span>
         <span id="tierChip" class="chip">Normal</span>
         <span id="onChip" class="chip ok">Online 0</span>
-        <span id="offChip" class="chip err">Offline 0</span>
         <span id="linesChip" class="chip">Lines 0</span>
         <span id="countChip" class="chip">Count 0</span>
-        <button class="btn btn-kill" style="padding:7px 12px;" onclick="doLogout()">Exit</button>
+        <button class="btn btn-kill" style="padding:5px 10px;" onclick="logoutUser()">Exit</button>
       </div>
     </header>
 
-    <div class="nav-row">
-      <nav id="tabsNav" class="tabs">
-        <button class="tab-btn active" data-tab="pairTab" onclick="switchTab('pairTab')">Session &amp; Lines</button>
-        <button class="tab-btn" data-tab="gcTab" onclick="switchTab('gcTab')">Group Matrix</button>
-        <button class="tab-btn hidden pro-tab" data-tab="boardTab" onclick="switchTab('boardTab')">Accounts Board</button>
-        <button class="tab-btn hidden pro-tab" data-tab="dmTab" onclick="switchTab('dmTab')">Direct Feed</button>
-        <button class="tab-btn hidden pro-tab" data-tab="slideTab" onclick="switchTab('slideTab')">Slide &amp; Swipe</button>
-        <button class="tab-btn hidden pro-tab" data-tab="logTab" onclick="switchTab('logTab')">Console</button>
+    <div class="nav">
+      <nav class="tabs">
+        <button class="tab active" data-tab="pairPane" onclick="switchTab('pairPane')">Pair &amp; Lines</button>
+        <button class="tab" data-tab="gcPane" onclick="switchTab('gcPane')">Group Matrix</button>
+        <button class="tab hidden pro-only" data-tab="dmPane" onclick="switchTab('dmPane')">Direct Feed</button>
+        <button class="tab hidden pro-only" data-tab="slidePane" onclick="switchTab('slidePane')">Slide &amp; Swipe</button>
+        <button class="tab hidden pro-only" data-tab="logPane" onclick="switchTab('logPane')">Console</button>
       </nav>
-
-      <div class="action-pills">
-        <button id="normalModeBtn" class="btn btn-ghost hidden" onclick="switchToNormalMode()">Aizen • Normal</button>
-        <button class="sword-btn" onclick="triggerSword()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M3 21L19 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M15 5L19 9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
-          </svg>
-          <span id="swordLabel">ZANPAKUTO • PREMIUM</span>
-        </button>
+      <div class="actions">
+        <button id="normalBtn" class="btn btn-ghost hidden" onclick="setNormalView(true)">Aizen • Normal</button>
+        <button id="proBtn" class="btn btn-accent" onclick="onProButton()">Urahara • Pro</button>
       </div>
     </div>
 
-    <div class="workspace">
-      <div>
-        <section id="pairTab" class="pane active">
-          <div class="split-2">
-            <div id="pairSurface" class="surface">
-              <div class="surface-head"><span class="surface-title">Multi Pair</span></div>
-              <div class="field">
-                <label>Number</label>
-                <input type="text" id="pairPhone" placeholder="Enter number" />
-              </div>
-              <div class="action-bar">
-                <button class="btn btn-crimson" style="flex:1;" onclick="pairBot()">Pair Code</button>
-                <button class="btn btn-kill" onclick="logoutBot()">Unlink Selected</button>
-              </div>
-              <div id="pairingBox" class="pair-code"></div>
-            </div>
+    <section id="pairPane" class="pane active">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">Pair Number</div>
+          <div class="field"><label>Phone</label><input id="pairPhone" placeholder="91xxxxxxxxxx" /></div>
+          <div class="actions">
+            <button class="btn btn-accent" style="flex:1;" onclick="pairBot()">Get Code</button>
+            <button class="btn btn-kill" onclick="unlinkBot()">Unlink</button>
+          </div>
+          <div id="pairBox" class="pair-box"></div>
+        </div>
 
-            <div id="linesSurface" class="surface">
-              <div class="surface-head"><span class="surface-title">Script &amp; Counter</span></div>
-              <div class="field">
-                <label class="dropzone">
-                  <span style="font-weight:700;">Select .txt Lines</span>
-                  <span id="fileNameLabel" class="drop-file">No file selected</span>
-                  <input type="file" id="txtFile" accept=".txt" onchange="uploadLines()" />
-                </label>
-              </div>
-              <button class="btn btn-ghost" style="width:100%;margin-bottom:12px;" onclick="uploadLines()">Load Lines</button>
-
-              <label class="switch-row">
-                <span>Counting Mode</span>
-                <input type="checkbox" id="countEnabled" checked onchange="syncPreviews()" />
-                <span class="track"></span>
-              </label>
-
-              <div class="field">
-                <label>Count Style</label>
-                <div class="inline-set">
-                  <input type="text" id="countStyle" value="(count)" placeholder="Enter style" oninput="syncPreviews()" />
-                  <button class="btn btn-ghost" onclick="saveCountConfig(false)">Save</button>
-                </div>
-              </div>
-              <button class="btn btn-ghost" style="width:100%;" onclick="saveCountConfig(true)">Reset Counter</button>
+        <div class="panel">
+          <div class="panel-title">Per-Account Script (.txt)</div>
+          <div class="field">
+            <label>Active Account</label>
+            <select id="acctSelect" onchange="onAccountChange()"></select>
+          </div>
+          <label class="drop">
+            <span>Upload .txt (Line-by-Line)</span>
+            <span id="fileLabel" style="font-size:0.75rem;color:var(--accent-soft);">No file</span>
+            <input type="file" id="txtFile" accept=".txt" onchange="loadTxtFile(event)" />
+          </label>
+          <div style="margin-top:10px;">
+            <label class="switch"><span>Counter</span><input type="checkbox" id="countEnabled" checked onchange="syncPreview()" /><span class="track"></span></label>
+            <div class="row">
+              <input id="countStyle" value="(count)" oninput="syncPreview()" />
+              <button class="btn btn-ghost" onclick="saveCount(false)">Save</button>
             </div>
           </div>
-        </section>
-
-        <section id="gcTab" class="pane">
-          <div id="gcSurface" class="surface">
-            <div class="surface-head">
-              <span class="surface-title">Group Matrix</span>
-              <span id="gcStateChip" class="chip">IDLE</span>
-            </div>
-
-            <div class="split-2">
-              <div>
-                <div class="field">
-                  <label>Select Connected Group</label>
-                  <div class="inline-set">
-                    <select id="gcGroupSelect"><option value="">Connect number to load groups...</option></select>
-                    <button class="btn btn-ghost" onclick="refreshGroups()">Sync</button>
-                  </div>
-                </div>
-                <div class="field">
-                  <label>Target</label>
-                  <input type="text" id="gcTarget" placeholder="Enter target" />
-                </div>
-                <div class="field pro-only hidden">
-                  <label>Tag Numbers (Premium)</label>
-                  <textarea id="gcTags" placeholder="Enter number" oninput="syncPreviews()"></textarea>
-                </div>
-              </div>
-
-              <div>
-                <label class="switch-row">
-                  <span>Name Frame (Top &amp; Bottom of Tag)</span>
-                  <input type="checkbox" id="gcTopNameEnabled" onchange="syncPreviews()" />
-                  <span class="track"></span>
-                </label>
-
-                <div class="field">
-                  <label>Top Name (Above Tag)</label>
-                  <input type="text" id="gcTargetName" placeholder="Enter top name" oninput="syncPreviews()" />
-                </div>
-
-                <div class="field">
-                  <label>Bottom Name (Below Tag)</label>
-                  <div class="inline-set">
-                    <input type="text" id="gcBottomName" placeholder="Enter bottom name" oninput="syncPreviews()" />
-                    <button class="btn btn-ghost" onclick="updateGcName()">Apply</button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label>Delay</label>
-                  <div class="inline-set">
-                    <input type="number" id="gcDelay" value="5" min="1" placeholder="Enter delay" />
-                    <button class="btn btn-ghost" onclick="updateGcDelay()">Apply</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div id="gcPreview" class="ticker"></div>
-
-            <div class="action-bar">
-              <button class="btn btn-go" style="flex:1;" onclick="startGc()">Engage Matrix</button>
-              <button class="btn btn-kill" onclick="stopGc()">Halt</button>
-            </div>
-          </div>
-        </section>
-
-        <section id="boardTab" class="pane">
-          <div class="surface">
-            <div class="surface-head">
-              <span class="surface-title">Paired Numbers Dashboard</span>
-              <span id="loadedLinesSub" style="font-size:0.76rem;color:var(--dim);">0 lines loaded</span>
-            </div>
-
-            <div class="kpi-grid">
-              <div class="kpi-box"><div id="boardOnline" class="kpi-val" style="color:var(--ok);">0</div><div class="kpi-lbl">Online</div></div>
-              <div class="kpi-box"><div id="boardOffline" class="kpi-val" style="color:var(--err);">0</div><div class="kpi-lbl">Offline</div></div>
-              <div class="kpi-box"><div id="boardTotal" class="kpi-val">0</div><div class="kpi-lbl">Total Paired</div></div>
-            </div>
-
-            <div id="rosterBox" class="roster">
-              <div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>
-            </div>
-          </div>
-        </section>
-
-        <section id="dmTab" class="pane">
-          <div id="dmSurface" class="surface">
-            <div class="surface-head">
-              <span class="surface-title">Direct Feed</span>
-              <span id="dmStateChip" class="chip">IDLE</span>
-            </div>
-
-            <div class="split-2">
-              <div>
-                <div class="field"><label>Numbers</label><textarea id="dmNumbers" placeholder="Enter number"></textarea></div>
-                <div class="field">
-                  <label>Delay</label>
-                  <div class="inline-set">
-                    <input type="number" id="dmDelay" value="5" min="1" placeholder="Enter delay" />
-                    <button class="btn btn-ghost" onclick="updateDmDelay()">Apply</button>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label class="switch-row">
-                  <span>Top Name</span>
-                  <input type="checkbox" id="dmTopNameEnabled" onchange="syncPreviews()" />
-                  <span class="track"></span>
-                </label>
-
-                <div class="field">
-                  <label>Top Name</label>
-                  <div class="inline-set">
-                    <input type="text" id="dmTargetName" placeholder="Enter name" oninput="syncPreviews()" />
-                    <button class="btn btn-ghost" onclick="updateDmName()">Apply</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div id="dmPreview" class="ticker"></div>
-
-            <div class="action-bar">
-              <button class="btn btn-go" style="flex:1;" onclick="startDm()">Engage Feed</button>
-              <button class="btn btn-kill" onclick="stopDm()">Halt</button>
-            </div>
-          </div>
-        </section>
-
-        <section id="slideTab" class="pane">
-          <div class="surface">
-            <div class="surface-head"><span class="surface-title">Slide &amp; Swipe</span></div>
-            <div class="split-2">
-              <div class="field">
-                <label>Mode</label>
-                <select id="slideMode">
-                  <option value="slide">Slide (Quoted Reply)</option>
-                  <option value="swipe">Swipe (Fast Chain)</option>
-                </select>
-              </div>
-              <div class="field"><label>Target JID / Number</label><input id="slideTarget" placeholder="120363...@g.us or 91..." /></div>
-            </div>
-            <div class="split-2">
-              <div class="field">
-                <label class="dropzone">
-                  <span>Upload .txt for Slide/Swipe</span>
-                  <span id="slideFileLabel" class="drop-file">Uses loaded lines</span>
-                  <input type="file" accept=".txt" onchange="loadSlideFile(event)" />
-                </label>
-              </div>
-              <div class="field"><label>Custom Text</label><textarea id="slideText" placeholder="Optional text"></textarea></div>
-            </div>
-            <div class="field"><label>Count (1-10)</label><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
-            <button class="btn btn-crimson" style="width:100%;" onclick="sendSlideSwipe()">Execute</button>
-          </div>
-        </section>
-
-        <section id="logTab" class="pane">
-          <div class="surface">
-            <div class="surface-head">
-              <span class="surface-title">Levi Console</span>
-              <button class="btn btn-ghost" style="padding:6px 12px;" onclick="clearLogs()">Clear</button>
-            </div>
-            <div id="terminal" class="console"></div>
-          </div>
-        </section>
+        </div>
       </div>
 
-      <!-- Side Tracks Dock -->
-      <aside class="side-dock">
-        <div class="dock-title">TRACKS DOCK</div>
-        <div class="field">
-          <select id="trackSelect" onchange="selectTrack()">
-            <option value="/assets/tracks/papaoutai.mp3">Papaoutai — Stromae</option>
-            <option value="/assets/tracks/happy-nation.mp3">Happy Nation</option>
-            <option value="/assets/tracks/lay-all-your-love.mp3">Lay All Your Love On Me</option>
-            <option value="/assets/tracks/derniere-danse.mp3">Dernière Danse — Indila</option>
-            <option value="/assets/tracks/morning-light.mp3">Morning Light — Forza Horizon</option>
-          </select>
+      <div class="panel">
+        <div class="panel-title">Paired Accounts (Click to Bind)</div>
+        <div id="roster" class="roster"></div>
+      </div>
+    </section>
+
+    <section id="gcPane" class="pane">
+      <div class="panel">
+        <div class="panel-title">Group Matrix (Multi-Run)</div>
+        <div class="grid-2">
+          <div>
+            <div class="field">
+              <label>Group</label>
+              <div class="row">
+                <select id="gcSelect"></select>
+                <button class="btn btn-ghost" onclick="syncGroups()">Sync</button>
+              </div>
+            </div>
+            <div class="field pro-only hidden"><label>Tag Numbers</label><textarea id="gcTags" placeholder="91xxxxxxxxxx" oninput="syncPreview()"></textarea></div>
+          </div>
+          <div>
+            <label class="switch"><span>Name Frame</span><input type="checkbox" id="gcNameOn" onchange="syncPreview()" /><span class="track"></span></label>
+            <div class="field"><input id="gcTop" placeholder="Top name" oninput="syncPreview()" /></div>
+            <div class="field"><input id="gcBottom" placeholder="Bottom name" oninput="syncPreview()" /></div>
+            <div class="field">
+              <div class="row">
+                <input id="gcDelay" type="number" value="5" min="1" />
+                <button class="btn btn-ghost" onclick="updateGcDelay()">Delay</button>
+              </div>
+            </div>
+          </div>
         </div>
-        <audio id="bgmPlayer" controls loop style="width:100%;"></audio>
-        <div class="dock-controls">
-          <button id="dockPlayBtn" class="btn btn-crimson" style="flex:1;" onclick="toggleDockAudio()">Play</button>
-          <button class="btn btn-ghost" onclick="stopDockAudio()">Stop</button>
+        <div id="gcPreview" class="preview"></div>
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn btn-go" style="flex:1;" onclick="startGc()">Start Selected Account</button>
+          <button class="btn btn-kill" onclick="stopGc()">Stop Selected</button>
         </div>
-        <div id="dockAudioStatus" style="margin-top:8px;font-size:0.72rem;color:var(--dim);">Ready</div>
-      </aside>
-    </div>
+      </div>
+    </section>
+
+    <section id="dmPane" class="pane">
+      <div class="panel">
+        <div class="panel-title">Direct Feed</div>
+        <div class="field"><textarea id="dmNumbers" placeholder="91xxxxxxxxxx"></textarea></div>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="dmDelay" type="number" value="5" min="1" />
+          <button class="btn btn-ghost" onclick="updateDmDelay()">Delay</button>
+        </div>
+        <div id="dmPreview" class="preview"></div>
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn btn-go" style="flex:1;" onclick="startDm()">Start DM</button>
+          <button class="btn btn-kill" onclick="stopDm()">Stop DM</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="slidePane" class="pane">
+      <div class="panel">
+        <div class="panel-title">Slide &amp; Swipe</div>
+        <div class="grid-2">
+          <div class="field"><select id="slideMode"><option value="slide">Slide (Quoted)</option><option value="swipe">Swipe (Chain)</option></select></div>
+          <div class="field"><input id="slideTarget" placeholder="120363...@g.us or 91..." /></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><textarea id="slideText" placeholder="Optional text"></textarea></div>
+          <div class="field"><input id="slideCount" type="number" value="3" min="1" max="10" /></div>
+        </div>
+        <button class="btn btn-accent" style="width:100%;" onclick="sendSlide()">Execute</button>
+      </div>
+    </section>
+
+    <section id="logPane" class="pane">
+      <div class="panel">
+        <div class="panel-title">Console</div>
+        <div id="console" class="console"></div>
+      </div>
+    </section>
   </main>
 
   <script>
-    let authToken = localStorage.getItem('levi_sokyoku_token') || '';
+    let token = localStorage.getItem('levi_token') || '';
     let socket = null;
-    let cachedLines = [];
-    let slideLines = [];
-    let currentCount = 0;
+    let isPro = false, forceNormal = false;
     let selectedPhone = '';
-    let latestAccounts = [];
-    let latestGroups = [];
-    let isPremium = false;
-    let forceNormalView = false;
+    let accounts = [], profiles = {}, groups = [];
+    let accountLinesMap = {};
 
-    const canvas = document.getElementById('beamCanvas');
+    // Password wave bars
+    const waveBox = document.getElementById('passWave');
+    for (let i = 0; i < 16; i++) {
+      const b = document.createElement('span');
+      b.className = 'wave-bar';
+      waveBox.appendChild(b);
+    }
+    function updateWave() {
+      const len = document.getElementById('loginPass').value.length;
+      document.querySelectorAll('.wave-bar').forEach((b, i) => {
+        const lit = i < Math.min(16, len * 2);
+        b.classList.toggle('lit', lit);
+        b.style.height = lit ? `${6 + ((i * 3 + len * 2) % 11)}px` : '3px';
+      });
+    }
+
+    // Subtle canvas aura
+    const canvas = document.getElementById('auraCanvas');
     const ctx = canvas.getContext('2d');
-    let beamPhase = 0;
-    function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; }
-    addEventListener('resize', resizeCanvas); resizeCanvas();
-    (function drawBeams() {
+    let phase = 0;
+    function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
+    addEventListener('resize', resize); resize();
+    (function loopAura() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      beamPhase += isPremium && !forceNormalView ? 0.022 : 0.014;
-      const color = isPremium && !forceNormalView ? 'rgba(245,158,11,0.18)' : 'rgba(6,182,212,0.16)';
-      const cols = isPremium && !forceNormalView ? 9 : 7;
-      for (let i = 0; i < cols; i++) {
-        const x = ((i + 0.5) / cols) * canvas.width + Math.sin(beamPhase + i) * 16;
+      phase += 0.015;
+      const col = isPro && !forceNormal ? 'rgba(245,158,11,0.12)' : 'rgba(6,182,212,0.12)';
+      for (let i = 0; i < 6; i++) {
+        const x = ((i + 0.5) / 6) * canvas.width + Math.sin(phase + i) * 14;
         const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
-        g.addColorStop(0, 'transparent'); g.addColorStop(0.5, color); g.addColorStop(1, 'transparent');
+        g.addColorStop(0, 'transparent'); g.addColorStop(0.5, col); g.addColorStop(1, 'transparent');
         ctx.fillStyle = g; ctx.fillRect(x - 2, 0, 4, canvas.height);
       }
-      requestAnimationFrame(drawBeams);
+      requestAnimationFrame(loopAura);
     })();
 
-    (function initSparks() {
-      const field = document.getElementById('reiatsuField');
-      for (let i = 0; i < 18; i++) {
-        const s = document.createElement('span');
-        s.className = 'spark';
-        s.style.left = `${(i * 5.7 + (i % 3) * 2) % 100}%`;
-        s.style.setProperty('--dur', `${7 + (i % 6) * 1.8}s`);
-        s.style.setProperty('--delay', `${(i % 7) * -1.3}s`);
-        s.style.setProperty('--drift', `${(i % 2 === 0 ? 1 : -1) * (18 + (i % 4) * 12)}px`);
-        field.appendChild(s);
-      }
-    })();
-
-    (function initPassWave() {
-      const box = document.getElementById('passWave');
-      for (let i = 0; i < 14; i++) {
-        const bar = document.createElement('span');
-        bar.className = 'wave-bar';
-        bar.style.setProperty('--wd', `${(i * 0.09).toFixed(2)}s`);
-        box.appendChild(bar);
-      }
-    })();
-
-    const sealWrap = document.getElementById('sealWrap');
-    const gateCard = document.getElementById('gateCard');
-    const tapLayer = document.getElementById('tapLayer');
-    const breachCurtain = document.getElementById('breachCurtain');
-    const toastBanner = document.getElementById('toastBanner');
-    const aizenVideo = document.getElementById('aizenVideo');
-    const uraharaVideo = document.getElementById('uraharaVideo');
-
-    function updateBgMedia() {
-      const showUrahara = isPremium && !forceNormalView;
-      document.body.classList.toggle('premium-mode', showUrahara);
-      uraharaVideo.classList.toggle('active-bg', showUrahara);
-      aizenVideo.classList.toggle('active-bg', !showUrahara);
-      if (showUrahara) uraharaVideo.play().catch(() => {}); else aizenVideo.play().catch(() => {});
+    function toast(msg, kind = '') {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.className = `toast show ${kind}`;
+      clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = 'toast'; }, 1800);
     }
-
-    function updatePassWave() {
-      const len = document.getElementById('loginPass').value.length;
-      const bars = document.querySelectorAll('#passWave .wave-bar');
-      bars.forEach((b, idx) => {
-        const lit = idx < Math.min(bars.length, len * 2);
-        b.classList.toggle('active', lit);
-        b.style.height = lit ? `${7 + ((idx * 5 + len * 3) % 10)}px` : '4px';
-      });
-      sealWrap.classList.add('boost');
-      clearTimeout(updatePassWave._t);
-      updatePassWave._t = setTimeout(() => sealWrap.classList.remove('boost'), 420);
-    }
-
-    // Audio + Web Audio fallback
-    let audioCtx = null, synthTimer = null, synthPlaying = false;
-    const trackNotes = {
-      'papaoutai.mp3': [220, 261.6, 293.7, 329.6],
-      'happy-nation.mp3': [261.6, 329.6, 392, 523.2],
-      'lay-all-your-love.mp3': [293.7, 370, 440, 587.3],
-      'derniere-danse.mp3': [196, 233.1, 293.7, 392],
-      'morning-light.mp3': [329.6, 415.3, 493.9, 659.3]
-    };
-    function startSynthFallback(src) {
-      stopSynthFallback();
-      const AudioC = window.AudioContext || window.webkitAudioContext;
-      if (!AudioC) return;
-      audioCtx = audioCtx || new AudioC();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      const key = Object.keys(trackNotes).find((k) => src.includes(k)) || 'papaoutai.mp3';
-      const notes = trackNotes[key];
-      let step = 0; synthPlaying = true;
-      const playTone = () => {
-        if (!synthPlaying) return;
-        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
-        osc.type = 'triangle'; osc.frequency.value = notes[step % notes.length];
-        gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + 0.45);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(); osc.stop(audioCtx.currentTime + 0.46); step += 1;
-      };
-      playTone(); synthTimer = setInterval(playTone, 520);
-      document.getElementById('dockAudioStatus').textContent = 'Playing (Synth fallback)';
-    }
-    function stopSynthFallback() { synthPlaying = false; if (synthTimer) { clearInterval(synthTimer); synthTimer = null; } }
-    function selectTrack() {
-      const p = document.getElementById('bgmPlayer');
-      p.src = document.getElementById('trackSelect').value;
-      if (synthPlaying) startSynthFallback(p.src);
-    }
-    async function toggleDockAudio() {
-      const p = document.getElementById('bgmPlayer');
-      if (!p.src) p.src = document.getElementById('trackSelect').value;
-      if (!p.paused || synthPlaying) { stopDockAudio(); return; }
-      try {
-        await p.play();
-        document.getElementById('dockPlayBtn').textContent = 'Pause';
-        document.getElementById('dockAudioStatus').textContent = 'Playing MP3';
-      } catch {
-        startSynthFallback(p.src);
-        document.getElementById('dockPlayBtn').textContent = 'Pause';
-      }
-    }
-    function stopDockAudio() {
-      const p = document.getElementById('bgmPlayer');
-      p.pause(); p.currentTime = 0; stopSynthFallback();
-      document.getElementById('dockPlayBtn').textContent = 'Play';
-      document.getElementById('dockAudioStatus').textContent = 'Stopped';
-    }
-
-    function showToast(text, mode = '') {
-      toastBanner.textContent = text; toastBanner.className = `toast-banner show ${mode}`;
-      clearTimeout(showToast._t); showToast._t = setTimeout(() => { toastBanner.className = 'toast-banner'; }, 1900);
-    }
-    function playBreach(title, sub, cb) {
+    function breach(title, cb) {
+      const el = document.getElementById('breach');
       document.getElementById('breachTitle').textContent = title;
-      document.getElementById('breachSub').textContent = sub;
-      breachCurtain.classList.remove('active'); void breachCurtain.offsetWidth; breachCurtain.classList.add('active');
-      setTimeout(() => { if (cb) cb(); setTimeout(() => breachCurtain.classList.remove('active'), 480); }, 620);
-    }
-    function switchToNormalMode() { forceNormalView = true; updateBgMedia(); switchTab('gcTab'); showToast('Aizen Normal View', 'go'); }
-    function triggerSword() {
-      if (isPremium && forceNormalView) { forceNormalView = false; updateBgMedia(); switchTab('boardTab'); playBreach('BANKAI: BENIHIME ARATAME', 'Urahara View Active'); return; }
-      playBreach(isPremium ? 'BANKAI: BENIHIME ARATAME' : 'KYŌKA SUIGETSU', isPremium ? 'Urahara Suite Active' : 'Enter Premium Seal', () => {
-        if (isPremium) switchTab('boardTab');
-        else { document.getElementById('modalPremiumErr').textContent = ''; document.getElementById('modalPremiumPass').value = ''; document.getElementById('premiumModal').classList.add('open'); }
-      });
-    }
-    function closePremiumModal() { document.getElementById('premiumModal').classList.remove('open'); }
-
-    function applyPremium(flag) {
-      isPremium = Boolean(flag); forceNormalView = false;
-      document.querySelectorAll('.pro-tab, .pro-only').forEach((el) => el.classList.toggle('hidden', !isPremium));
-      document.getElementById('normalModeBtn').classList.toggle('hidden', !isPremium);
-      document.getElementById('swordLabel').textContent = isPremium ? 'URAHARA • ACTIVE' : 'ZANPAKUTO • PREMIUM';
-      const chip = document.getElementById('tierChip'); chip.textContent = isPremium ? 'PREMIUM' : 'Normal'; chip.className = `chip ${isPremium ? 'ok' : ''}`;
-      if (!isPremium && !['pairTab', 'gcTab'].includes(document.querySelector('.pane.active')?.id)) switchTab('gcTab');
-      updateBgMedia();
+      el.classList.add('active');
+      setTimeout(() => { if (cb) cb(); setTimeout(() => el.classList.remove('active'), 260); }, 380);
     }
 
-    async function unlockPremium() {
-      const key = document.getElementById('modalPremiumPass').value.trim();
-      const res = await fetch('/api/premium/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` }, body: JSON.stringify({ key }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { document.getElementById('modalPremiumErr').textContent = data.error || 'Access denied'; return; }
-      closePremiumModal(); applyPremium(true);
-      playBreach('BANKAI: KANSAHŌ BENIHIME ARATAME', 'Premium Suite Unlocked', () => switchTab('boardTab'));
+    function applyTheme() {
+      const proView = isPro && !forceNormal;
+      document.body.classList.toggle('premium-mode', proView);
+      document.getElementById('aizenVideo').classList.toggle('show', !proView);
+      document.getElementById('uraharaVideo').classList.toggle('show', proView);
+      document.querySelectorAll('.pro-only').forEach((e) => e.classList.toggle('hidden', !isPro));
+      document.getElementById('normalBtn').classList.toggle('hidden', !isPro || forceNormal);
+      document.getElementById('tierChip').textContent = proView ? 'Urahara Pro' : 'Aizen Normal';
+      document.getElementById('proBtn').textContent = isPro && forceNormal ? 'Urahara • Pro' : (isPro ? 'Pro Active' : 'Unlock Pro');
+      if (!isPro && !['pairPane', 'gcPane'].includes(document.querySelector('.pane.active')?.id)) switchTab('gcPane');
+    }
+    function setNormalView(v) { forceNormal = v; applyTheme(); switchTab('gcPane'); }
+    function onProButton() {
+      if (isPro && forceNormal) { forceNormal = false; applyTheme(); breach('BANKAI: BENIHIME'); return; }
+      if (isPro) return switchTab('pairPane');
+      document.getElementById('proErr').textContent = '';
+      document.getElementById('proModal').classList.add('open');
+    }
+    function closeProModal() { document.getElementById('proModal').classList.remove('open'); }
+    async function unlockPro() {
+      const key = document.getElementById('proKey').value.trim();
+      const r = await fetch('/api/premium/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ key }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { document.getElementById('proErr').textContent = d.error || 'Denied'; return; }
+      closeProModal(); isPro = true; forceNormal = false; applyTheme(); breach('URAHARA PRO UNLOCKED');
     }
 
-    function pulseSurface(id, cls) { const el = document.getElementById(id); if (!el) return; el.classList.remove('engage-pulse', 'halt-pulse'); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 760); }
-    function hitChip(id) { const el = document.getElementById(id); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 380); }
+    function switchTab(id) {
+      document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === id));
+      document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+    }
 
-    document.addEventListener('pointerdown', (e) => {
-      const ring = document.createElement('span'); ring.className = 'tap-ring';
-      ring.style.left = `${e.clientX}px`; ring.style.top = `${e.clientY}px`;
-      tapLayer.appendChild(ring); setTimeout(() => ring.remove(), 600);
-      const btn = e.target.closest('.btn');
-      if (btn) {
-        const r = document.createElement('span'); r.className = 'ripple';
-        const rect = btn.getBoundingClientRect(); const size = Math.max(rect.width, rect.height);
-        r.style.width = r.style.height = `${size}px`; r.style.left = `${e.clientX - rect.left - size / 2}px`; r.style.top = `${e.clientY - rect.top - size / 2}px`;
-        btn.appendChild(r); setTimeout(() => r.remove(), 560);
+    function fmtCount(tpl, n) {
+      const s = String(tpl || '(count)').trim() || '(count)';
+      return /count/i.test(s) ? s.replace(/count/gi, String(n)) : `${s} ${n}`;
+    }
+    function syncPreview() {
+      const prof = profiles[selectedPhone] || {};
+      const n = Number(prof.msgCounter || 0) + 1;
+      const on = document.getElementById('countEnabled').checked;
+      const style = document.getElementById('countStyle').value;
+      const parts = [];
+      if (document.getElementById('gcNameOn').checked) {
+        if (document.getElementById('gcTop').value.trim()) parts.push(document.getElementById('gcTop').value.trim());
+        if (isPro) parts.push('@tag');
+        if (document.getElementById('gcBottom').value.trim()) parts.push(document.getElementById('gcBottom').value.trim());
       }
-      const surf = e.target.closest('.surface');
-      if (surf) { surf.classList.add('touched'); setTimeout(() => surf.classList.remove('touched'), 230); }
-    });
-
-    sealWrap.addEventListener('click', () => { sealWrap.classList.add('boost'); setTimeout(() => sealWrap.classList.remove('boost'), 1400); });
-    function togglePassVisibility() { const inp = document.getElementById('loginPass'); const btn = document.getElementById('eyeBtn'); const isPass = inp.type === 'password'; inp.type = isPass ? 'text' : 'password'; btn.textContent = isPass ? '🙈' : '👁'; }
-    function switchTab(id) { document.querySelectorAll('.pane').forEach((p) => p.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === id)); document.getElementById(id).classList.add('active'); }
-    function fmtCount(style, n) { const tpl = String(style || '(count)').trim() || '(count)'; return /count/i.test(tpl) ? tpl.replace(/count/gi, String(n)) : `${tpl} ${n}`; }
-    function appendLog(type, msg) { const term = document.getElementById('terminal'); const div = document.createElement('div'); div.className = type === 'error' ? 'l-err' : type === 'success' ? 'l-ok' : 'l-info'; div.textContent = msg; term.appendChild(div); term.scrollTop = term.scrollHeight; }
-    function clearLogs() { document.getElementById('terminal').innerHTML = ''; showToast('Console Cleared', 'warn'); }
-
-    function syncPreviews() {
-      const countOn = document.getElementById('countEnabled').checked;
-      const styleVal = document.getElementById('countStyle').value;
-      const sampleCount = currentCount + 1;
-      const rawTags = document.getElementById('gcTags').value.trim();
-      const firstNum = rawTags.split(/[\r\n,]+/)[0]?.replace(/\D/g, '');
-      const tagStr = firstNum ? `@${firstNum}` : '@tag';
-      const gcTopOn = document.getElementById('gcTopNameEnabled').checked;
-      const gcTop = document.getElementById('gcTargetName').value.trim();
-      const gcBottom = document.getElementById('gcBottomName').value.trim();
-      const gcBlocks = [];
-      if (gcTopOn) { if (gcTop) gcBlocks.push(gcTop); if (isPremium) gcBlocks.push(tagStr); if (gcBottom) gcBlocks.push(gcBottom); }
-      else if (isPremium) gcBlocks.push(tagStr);
-      gcBlocks.push('[line]');
-      let gcOut = gcBlocks.join('\n'); if (countOn) gcOut += `\n\n${fmtCount(styleVal, sampleCount)}`;
-      document.getElementById('gcPreview').textContent = gcOut;
-
-      const dmTopOn = document.getElementById('dmTopNameEnabled').checked;
-      const dmName = document.getElementById('dmTargetName').value.trim();
-      let dmOut = (dmTopOn && dmName ? [dmName, '[line]'] : ['[line]']).join('\n');
-      if (countOn) dmOut += `\n\n${fmtCount(styleVal, sampleCount)}`;
-      document.getElementById('dmPreview').textContent = dmOut;
+      parts.push('[line]');
+      let out = parts.join('\n');
+      if (on) out += `\n\n${fmtCount(style, n)}`;
+      document.getElementById('gcPreview').textContent = out;
+      document.getElementById('dmPreview').textContent = `[line]${on ? `\n\n${fmtCount(style, n)}` : ''}`;
     }
 
-    function renderGroups(selJid = '') {
-      const sel = document.getElementById('gcGroupSelect');
-      if (!latestGroups.length) { sel.innerHTML = '<option value="">Connect number to load groups...</option>'; return; }
-      sel.innerHTML = latestGroups.map((g) => `<option value="${g.jid}" ${g.jid === selJid ? 'selected' : ''}>${g.subject} (+${g.ownerPhone})</option>`).join('');
+    function renderAccounts() {
+      const sel = document.getElementById('acctSelect');
+      const roster = document.getElementById('roster');
+      if (!accounts.length) {
+        sel.innerHTML = '<option value="">No paired numbers</option>';
+        roster.innerHTML = '<div class="acct">No paired numbers</div>';
+        return;
+      }
+      if (!selectedPhone || !accounts.some((a) => a.phone === selectedPhone)) selectedPhone = accounts[0].phone;
+      sel.innerHTML = accounts.map((a) => `<option value="${a.phone}" ${a.phone === selectedPhone ? 'selected' : ''}>+${a.phone} (${a.status})</option>`).join('');
+      roster.innerHTML = accounts.map((a) => `
+        <div class="acct ${a.phone === selectedPhone ? 'sel' : ''}" onclick="selectPhone('${a.phone}')">
+          <div style="font-weight:800;">+${a.phone}</div>
+          <div style="font-size:0.72rem;color:var(--muted);">${a.status} • Lines: ${a.lineCount || 0} • GC: ${a.activeGc || 0}</div>
+        </div>
+      `).join('');
+      document.getElementById('activeAcctLabel').textContent = `Bound: +${selectedPhone}`;
     }
-    function renderRoster() {
-      const roster = document.getElementById('rosterBox');
-      const onlineCount = latestAccounts.filter((a) => a.status === 'Online').length, totalCount = latestAccounts.length, offlineCount = Math.max(0, totalCount - onlineCount);
-      document.getElementById('boardOnline').textContent = String(onlineCount); document.getElementById('boardOffline').textContent = String(offlineCount); document.getElementById('boardTotal').textContent = String(totalCount);
-      if (!latestAccounts.length) { roster.innerHTML = '<div class="roster-cell"><span>No paired numbers</span><span class="chip err">OFF</span></div>'; return; }
-      if (!selectedPhone) selectedPhone = latestAccounts[0].phone;
-      roster.innerHTML = latestAccounts.map((acc) => `<div class="roster-cell ${acc.phone === selectedPhone ? 'selected' : ''}" data-phone="${acc.phone}"><span>+${acc.phone}</span><span class="chip ${acc.status === 'Online' ? 'ok' : 'err'}">${acc.status === 'Online' ? 'ON' : 'OFF'}</span></div>`).join('');
-      roster.querySelectorAll('.roster-cell[data-phone]').forEach((el) => el.addEventListener('click', () => { selectedPhone = el.dataset.phone; document.getElementById('pairPhone').value = selectedPhone; renderRoster(); }));
+    function selectPhone(p) { selectedPhone = p; renderAccounts(); syncPreview(); }
+    function onAccountChange() { selectedPhone = document.getElementById('acctSelect').value; renderAccounts(); syncPreview(); }
+
+    function renderGroups() {
+      const sel = document.getElementById('gcSelect');
+      if (!groups.length) { sel.innerHTML = '<option value="">Sync groups first</option>'; return; }
+      sel.innerHTML = groups.map((g) => `<option value="${g.jid}">${g.subject} (+${g.ownerPhone})</option>`).join('');
     }
 
-    async function doLogin() {
-      const user = document.getElementById('loginUser').value.trim(); const pass = document.getElementById('loginPass').value.trim();
-      document.getElementById('loginError').textContent = ''; sealWrap.classList.add('boost');
-      const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { sealWrap.classList.remove('boost'); gateCard.classList.remove('shake'); void gateCard.offsetWidth; gateCard.classList.add('shake'); document.getElementById('loginError').textContent = data.error || 'Access denied'; return; }
-      authToken = data.token; localStorage.setItem('levi_sokyoku_token', authToken); applyPremium(Boolean(data.user?.premium));
-      gateCard.classList.add('unlocking');
-      setTimeout(() => { gateCard.classList.remove('unlocking'); playBreach('LEVI SŌKYOKU', 'Seal Shattered • Opening Command Deck', () => connectSocket()); }, 260);
+    async function auth(mode) {
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const r = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, pass }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { document.getElementById('loginErr').textContent = d.error || 'Failed'; return; }
+      token = d.token; localStorage.setItem('levi_token', token);
+      isPro = Boolean(d.user?.premium); applyTheme();
+      breach('SEAL BROKEN', connectSocket);
     }
-
-    async function doLogout() {
-      stopDockAudio(); showToast('Exiting Command Deck', 'warn');
-      if (authToken) await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-      authToken = ''; localStorage.removeItem('levi_sokyoku_token'); applyPremium(false);
+    async function logoutUser() {
+      if (token) await fetch('/api/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      token = ''; localStorage.removeItem('levi_token'); isPro = false; applyTheme();
       if (socket) socket.disconnect();
-      document.getElementById('mainShell').classList.add('hidden'); document.getElementById('loginGate').classList.remove('hidden'); updateBgMedia();
+      document.getElementById('shell').classList.add('hidden');
+      document.getElementById('loginGate').classList.remove('hidden');
     }
 
     function connectSocket() {
-      document.getElementById('loginGate').classList.add('hidden'); document.getElementById('mainShell').classList.remove('hidden'); updateBgMedia();
-      if (socket) socket.disconnect(); socket = io({ auth: { token: authToken } });
-      socket.on('connect_error', () => doLogout());
-      socket.on('premium_status', ({ premium }) => applyPremium(premium));
-      socket.on('groups_update', (groups) => { latestGroups = Array.isArray(groups) ? groups : []; renderGroups(document.getElementById('gcGroupSelect').value); });
-      socket.on('pairing_code', (payload) => { const box = document.getElementById('pairingBox'); const code = typeof payload === 'string' ? payload : payload?.code; const phone = typeof payload === 'object' ? payload?.phone : ''; box.classList.remove('reveal'); void box.offsetWidth; box.textContent = phone ? `+${phone}: ${code}` : code; box.classList.add('reveal'); pulseSurface('pairSurface', 'engage-pulse'); showToast(`Pair Code Ready${phone ? ' • +' + phone : ''}`, 'go'); });
-      socket.on('log', ({ type, msg }) => appendLog(type, msg));
-      socket.on('status_update', (state) => {
-        latestAccounts = Array.isArray(state.accounts) ? state.accounts : [];
-        const onlineCount = Number(state.onlineCount || 0), offlineCount = Number(state.offlineCount || 0), online = onlineCount > 0;
-        const connChip = document.getElementById('connChip'); connChip.textContent = online ? 'Online' : 'Offline'; connChip.className = `chip ${online ? 'ok' : 'err'}`;
-        document.getElementById('activeNumLabel').textContent = onlineCount ? `${onlineCount} Online` : 'Not Connected';
-        document.getElementById('onChip').textContent = `Online ${onlineCount}`; document.getElementById('offChip').textContent = `Offline ${offlineCount}`;
-        document.getElementById('linesChip').textContent = `Lines ${state.lineCount}`; document.getElementById('loadedLinesSub').textContent = `${state.lineCount} lines loaded`;
-        const nextCount = Number(state.msgCounter || 0); if (nextCount !== currentCount) hitChip('countChip'); currentCount = nextCount;
-        document.getElementById('countChip').textContent = `Count ${currentCount}`;
-        if (typeof state.countEnabled === 'boolean') document.getElementById('countEnabled').checked = state.countEnabled;
-        if (state.countStyle && document.activeElement !== document.getElementById('countStyle')) document.getElementById('countStyle').value = state.countStyle;
-        const gcChip = document.getElementById('gcStateChip'); gcChip.textContent = state.gcRunning ? 'ACTIVE' : 'IDLE'; gcChip.className = `chip ${state.gcRunning ? 'ok' : ''}`;
-        const dmChip = document.getElementById('dmStateChip'); dmChip.textContent = state.dmRunning ? 'ACTIVE' : 'IDLE'; dmChip.className = `chip ${state.dmRunning ? 'ok' : ''}`;
-        renderRoster(); renderGroups(state.gcSelectedJid || document.getElementById('gcGroupSelect').value); syncPreviews();
+      document.getElementById('loginGate').classList.add('hidden');
+      document.getElementById('shell').classList.remove('hidden');
+      applyTheme();
+      if (socket) socket.disconnect();
+      socket = io({ auth: { token } });
+      socket.on('connect_error', logoutUser);
+      socket.on('premium_status', ({ premium }) => { isPro = Boolean(premium); applyTheme(); });
+      socket.on('groups_update', (g) => { groups = Array.isArray(g) ? g : []; renderGroups(); });
+      socket.on('pairing_code', ({ phone, code }) => { const b = document.getElementById('pairBox'); b.textContent = `+${phone}: ${code}`; b.classList.add('show'); toast('Pair code ready', 'ok'); });
+      socket.on('log', ({ type, msg }) => {
+        const el = document.getElementById('console');
+        const row = document.createElement('div');
+        row.className = type === 'error' ? 'l-err' : type === 'success' ? 'l-ok' : 'l-info';
+        row.textContent = msg; el.appendChild(row); el.scrollTop = el.scrollHeight;
+      });
+      socket.on('status_update', (st) => {
+        accounts = st.accounts || [];
+        profiles = st.accountProfiles || {};
+        const on = Number(st.onlineCount || 0);
+        document.getElementById('connChip').textContent = on > 0 ? 'Online' : 'Offline';
+        document.getElementById('connChip').className = `chip ${on > 0 ? 'ok' : 'err'}`;
+        document.getElementById('onChip').textContent = `Online ${on}`;
+        document.getElementById('linesChip').textContent = `Lines ${st.lineCount || 0}`;
+        document.getElementById('countChip').textContent = `Count ${st.msgCounter || 0}`;
+        renderAccounts(); syncPreview();
       });
     }
 
-    function pairBot() { const phone = document.getElementById('pairPhone').value.trim(); pulseSurface('pairSurface', 'engage-pulse'); showToast('Forging Pair Code...', 'warn'); socket.emit('pair_bot', { phone }); }
-    function logoutBot() { const phone = document.getElementById('pairPhone').value.trim() || selectedPhone; socket.emit('logout_bot', { phone }); document.getElementById('pairingBox').className = 'pair-code'; pulseSurface('pairSurface', 'halt-pulse'); showToast('Session Unlinked', 'warn'); }
-    function refreshGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); showToast('Syncing Groups...', 'warn'); }
-    function uploadLines() { const file = document.getElementById('txtFile').files[0]; if (!file) { pulseSurface('linesSurface', 'halt-pulse'); return appendLog('error', '[UI] Select .txt file.'); } document.getElementById('fileNameLabel').textContent = file.name; const reader = new FileReader(); reader.onload = (e) => { cachedLines = String(e.target.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); socket.emit('upload_lines', { lines: cachedLines }); pulseSurface('linesSurface', 'engage-pulse'); hitChip('linesChip'); showToast(`Loaded ${cachedLines.length} Lines`, 'go'); }; reader.readAsText(file); }
-    function loadSlideFile(e) { const f = e.target.files?.[0]; if (!f) return; document.getElementById('slideFileLabel').textContent = f.name; const r = new FileReader(); r.onload = (ev) => { slideLines = String(ev.target.result || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); }; r.readAsText(f); }
-    function saveCountConfig(reset) { socket.emit('update_count_config', { enabled: document.getElementById('countEnabled').checked, style: document.getElementById('countStyle').value.trim() || '(count)', reset }); pulseSurface('linesSurface', 'engage-pulse'); hitChip('countChip'); showToast(reset ? 'Counter Reset' : 'Counter Saved', 'go'); }
-    function startGc() { const topOn = document.getElementById('gcTopNameEnabled').checked; const topName = document.getElementById('gcTargetName').value.trim(); const bottomName = document.getElementById('gcBottomName').value.trim(); socket.emit('start_gc_loop', { senderPhone: selectedPhone, groupJid: document.getElementById('gcGroupSelect').value || document.getElementById('gcTarget').value.trim(), gcTarget: document.getElementById('gcTarget').value.trim(), tagNumbers: isPremium ? document.getElementById('gcTags').value.trim() : '', topNameEnabled: topOn, topName, bottomNameEnabled: topOn, bottomName, targetName: [topName, bottomName].filter(Boolean).join(' / '), delayMs: document.getElementById('gcDelay').value, lines: cachedLines }); pulseSurface('gcSurface', 'engage-pulse'); showToast('Group Matrix Engaged', 'go'); }
-    function updateGcName() { const topOn = document.getElementById('gcTopNameEnabled').checked; const topName = document.getElementById('gcTargetName').value.trim(); const bottomName = document.getElementById('gcBottomName').value.trim(); socket.emit('update_gc_names', { topNameEnabled: topOn, topName, bottomNameEnabled: topOn, bottomName, targetName: [topName, bottomName].filter(Boolean).join(' / ') }); pulseSurface('gcSurface', 'engage-pulse'); showToast('Name Frame Applied', 'go'); }
-    function updateGcDelay() { socket.emit('update_gc_delay', { delayMs: document.getElementById('gcDelay').value }); pulseSurface('gcSurface', 'engage-pulse'); showToast('GC Delay Updated', 'go'); }
-    function stopGc() { socket.emit('stop_gc_loop'); pulseSurface('gcSurface', 'halt-pulse'); showToast('Group Matrix Halted', 'warn'); }
-    function startDm() { socket.emit('start_dm_loop', { senderPhone: selectedPhone, dmNumbers: document.getElementById('dmNumbers').value.trim(), topNameEnabled: document.getElementById('dmTopNameEnabled').checked, targetName: document.getElementById('dmTargetName').value.trim(), delayMs: document.getElementById('dmDelay').value, lines: cachedLines }); pulseSurface('dmSurface', 'engage-pulse'); showToast('Direct Feed Engaged', 'go'); }
-    function updateDmName() { socket.emit('update_dm_target_name', { topNameEnabled: document.getElementById('dmTopNameEnabled').checked, targetName: document.getElementById('dmTargetName').value.trim() }); pulseSurface('dmSurface', 'engage-pulse'); showToast('DM Name Applied', 'go'); }
-    function updateDmDelay() { socket.emit('update_dm_delay', { delayMs: document.getElementById('dmDelay').value }); pulseSurface('dmSurface', 'engage-pulse'); showToast('DM Delay Updated', 'go'); }
-    function stopDm() { socket.emit('stop_dm_loop'); pulseSurface('dmSurface', 'halt-pulse'); showToast('Direct Feed Halted', 'warn'); }
-    function sendSlideSwipe() { const customText = document.getElementById('slideText').value.trim(); const lines = slideLines.length ? slideLines : (customText ? [customText] : cachedLines); socket.emit('send_slide_swipe', { senderPhone: selectedPhone, targetJid: document.getElementById('slideTarget').value.trim(), mode: document.getElementById('slideMode').value, count: document.getElementById('slideCount').value, text: customText, lines }); showToast('Slide/Swipe Executed', 'go'); }
+    function pairBot() { socket.emit('pair_bot', { phone: document.getElementById('pairPhone').value.trim() }); }
+    function unlinkBot() { socket.emit('logout_bot', { phone: selectedPhone || document.getElementById('pairPhone').value.trim() }); }
+    function syncGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); toast('Syncing groups...', 'warn'); }
 
-    syncPreviews();
-    if (authToken) connectSocket();
+    function loadTxtFile(e) {
+      const f = e.target.files?.[0]; if (!f) return;
+      document.getElementById('fileLabel').textContent = f.name;
+      const r = new FileReader();
+      r.onload = (ev) => {
+        const lines = String(ev.target.result || '').replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).map((x) => x.trim()).filter(Boolean);
+        const key = selectedPhone || '_default';
+        accountLinesMap[key] = lines;
+        socket.emit('upload_lines', { senderPhone: selectedPhone, lines });
+        toast(`${lines.length} lines loaded for +${key}`, 'ok');
+      };
+      r.readAsText(f);
+    }
+
+    function saveCount(reset) {
+      socket.emit('update_count_config', {
+        senderPhone: selectedPhone,
+        enabled: document.getElementById('countEnabled').checked,
+        style: document.getElementById('countStyle').value.trim() || '(count)',
+        reset
+      });
+    }
+    function updateGcDelay() { socket.emit('update_gc_delay', { senderPhone: selectedPhone, groupJid: document.getElementById('gcSelect').value, delayMs: document.getElementById('gcDelay').value }); }
+    function startGc() {
+      const key = selectedPhone || '_default';
+      socket.emit('start_gc_loop', {
+        senderPhone: selectedPhone,
+        groupJid: document.getElementById('gcSelect').value,
+        tagNumbers: isPro ? document.getElementById('gcTags').value.trim() : '',
+        topNameEnabled: document.getElementById('gcNameOn').checked,
+        bottomNameEnabled: document.getElementById('gcNameOn').checked,
+        topName: document.getElementById('gcTop').value.trim(),
+        bottomName: document.getElementById('gcBottom').value.trim(),
+        delayMs: document.getElementById('gcDelay').value,
+        lines: accountLinesMap[key] || []
+      });
+      toast(`Started GC on +${selectedPhone}`, 'ok');
+    }
+    function stopGc() { socket.emit('stop_gc_loop', { senderPhone: selectedPhone, groupJid: document.getElementById('gcSelect').value }); }
+    function updateDmDelay() { socket.emit('update_dm_delay', { senderPhone: selectedPhone, delayMs: document.getElementById('dmDelay').value }); }
+    function startDm() {
+      const key = selectedPhone || '_default';
+      socket.emit('start_dm_loop', {
+        senderPhone: selectedPhone,
+        dmNumbers: document.getElementById('dmNumbers').value.trim(),
+        delayMs: document.getElementById('dmDelay').value,
+        lines: accountLinesMap[key] || []
+      });
+    }
+    function stopDm() { socket.emit('stop_dm_loop', { senderPhone: selectedPhone }); }
+    function sendSlide() {
+      socket.emit('send_slide_swipe', {
+        senderPhone: selectedPhone,
+        targetJid: document.getElementById('slideTarget').value.trim(),
+        mode: document.getElementById('slideMode').value,
+        count: document.getElementById('slideCount').value,
+        text: document.getElementById('slideText').value.trim()
+      });
+    }
+
+    syncPreview();
+    if (token) connectSocket();
   </script>
 </body>
 </html>
