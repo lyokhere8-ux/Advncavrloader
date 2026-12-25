@@ -38,7 +38,6 @@ const PREMIUM_KEY = String(process.env.PREMIUM_KEY || 'LEVIDADDY09').trim();
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ASSETS_DIR = path.join(PUBLIC_DIR, 'assets');
-const TRACKS_DIR = path.join(ASSETS_DIR, 'tracks');
 
 const DATA_DIR = path.join(__dirname, process.env.DATA_DIR || 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -49,7 +48,6 @@ const MIN_CUSTOM_DELAY = Number(process.env.MIN_CUSTOM_DELAY || 1000);
 const MAX_ACCOUNTS_PER_USER = Number(process.env.MAX_ACCOUNTS_PER_USER || 5);
 const MAX_LINES_PER_USER = Number(process.env.MAX_LINES_PER_USER || 5000);
 
-fs.mkdirSync(TRACKS_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(STATES_DIR, { recursive: true });
 fs.mkdirSync(SESSION_ROOT, { recursive: true });
@@ -62,60 +60,19 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '5mb' }));
 
-// Static assets & tracks (JSON 404 instead of HTML on missing media)
-app.use('/assets', express.static(ASSETS_DIR, { fallthrough: false }));
+if (fs.existsSync(ASSETS_DIR)) {
+  app.use('/assets', express.static(ASSETS_DIR, { fallthrough: false }));
+  app.use('/assets', (err, req, res, next) => {
+    if (err && err.status === 404) {
+      return res.status(404).json({ ok: false, error: 'Asset not found', path: req.originalUrl });
+    }
+    return next(err);
+  });
+}
 app.use(express.static(PUBLIC_DIR));
 
-app.use('/assets', (err, req, res, next) => {
-  if (err && err.status === 404) {
-    return res.status(404).json({ ok: false, error: 'Asset not found', path: req.originalUrl });
-  }
-  return next(err);
-});
-
-const CURATED_TRACK_META = [
-  { id: 'papaoutai', title: 'Papaoutai — Stromae', file: 'papaoutai.mp3' },
-  { id: 'happy-nation', title: 'Happy Nation', file: 'happy-nation.mp3' },
-  { id: 'lay-all-your-love', title: 'Lay All Your Love On Me', file: 'lay-all-your-love.mp3' },
-  { id: 'derniere-danse', title: 'Dernière Danse — Indila', file: 'derniere-danse.mp3' },
-  { id: 'morning-light', title: 'Morning Light — Forza Horizon', file: 'morning-light.mp3' }
-];
-
-app.get('/api/tracks', (req, res) => {
-  try {
-    const diskFiles = new Set(
-      fs
-        .readdirSync(TRACKS_DIR)
-        .filter((f) => /\.(mp3|ogg|wav|m4a)$/i.test(f))
-    );
-
-    const tracks = CURATED_TRACK_META.map((t) => ({
-      ...t,
-      available: diskFiles.has(t.file),
-      url: `/assets/tracks/${encodeURIComponent(t.file)}`
-    }));
-
-    for (const file of [...diskFiles].sort((a, b) => a.localeCompare(b))) {
-      if (!tracks.some((t) => t.file === file)) {
-        tracks.push({
-          id: file.replace(/\.[^.]+$/, ''),
-          title: file.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
-          file,
-          available: true,
-          url: `/assets/tracks/${encodeURIComponent(file)}`
-        });
-      }
-    }
-
-    return res.json({ ok: true, tracks });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
-// Simple IP rate limiter for public auth & unlock endpoints
 const rateBuckets = new Map();
 function allowRate(ip, limit = 25, windowMs = 60_000) {
   const now = Date.now();
@@ -147,6 +104,17 @@ function parseQuoteList(raw) {
     .filter(Boolean);
 }
 
+// Strict line-by-line parser: handles \r\n, \r, BOM, and ignores blank lines
+function parseTxtLines(input) {
+  const raw = Array.isArray(input) ? input.join('\n') : String(input || '');
+  return raw
+    .replace(/^\uFEFF/, '')
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, MAX_LINES_PER_USER);
+}
+
 function parseCustomDelayMs(rawDelay, fallbackMs = 5000) {
   const num = Number(rawDelay);
   if (!Number.isFinite(num) || num <= 0) return Math.max(MIN_CUSTOM_DELAY, fallbackMs);
@@ -174,7 +142,7 @@ function formatOutgoingText({
   const cleanTop = topNameEnabled ? String(topName || '').trim() : '';
   const cleanBottom = bottomNameEnabled ? String(bottomName || '').trim() : '';
   const cleanTags = String(tagText || '').trim();
-  const cleanLine = String(lineText || '').trim();
+  const cleanLine = String(lineText || '').replace(/\r?\n+/g, ' ').trim();
 
   const blocks = [];
   if (cleanTop) blocks.push(cleanTop);
@@ -263,118 +231,106 @@ function loadPersistedUserState(userId) {
   }
 }
 
+function makeDefaultProfile() {
+  return {
+    lines: [],
+    lineIndex: 0,
+    msgCounter: 0,
+    countEnabled: true,
+    countStyle: '(count)',
+    gcTopName: '',
+    gcBottomName: '',
+    gcTopNameEnabled: false,
+    gcBottomNameEnabled: false,
+    gcDelayMs: 5000,
+    dmTopName: '',
+    dmBottomName: '',
+    dmTopNameEnabled: false,
+    dmBottomNameEnabled: false,
+    dmDelayMs: 5000
+  };
+}
+
+function getAccountProfile(rt, phone) {
+  const clean = normalizeNum(phone) || '_default';
+  if (!rt.accountProfiles[clean]) {
+    rt.accountProfiles[clean] = makeDefaultProfile();
+  }
+  return rt.accountProfiles[clean];
+}
+
 function getUserRuntime(userId) {
   const key = safeUserKey(userId);
   if (userRuntimes.has(key)) return userRuntimes.get(key);
 
   const persisted = loadPersistedUserState(key);
+  const profiles = {};
+  if (persisted?.accountProfiles && typeof persisted.accountProfiles === 'object') {
+    for (const [k, v] of Object.entries(persisted.accountProfiles)) {
+      const cleanKey = normalizeNum(k) || '_default';
+      profiles[cleanKey] = {
+        ...makeDefaultProfile(),
+        ...v,
+        lines: parseTxtLines(v?.lines || [])
+      };
+    }
+  }
+
   const rt = {
     userId: key,
-    lines: Array.isArray(persisted?.lines) ? persisted.lines.slice(0, MAX_LINES_PER_USER) : [],
+    accountProfiles: profiles,
     pairedNumbers: Array.isArray(persisted?.pairedNumbers)
       ? persisted.pairedNumbers.map(normalizeNum).filter(Boolean).slice(0, MAX_ACCOUNTS_PER_USER)
       : [],
     groups: Array.isArray(persisted?.groups) ? persisted.groups : [],
-    msgCounter: Number(persisted?.msgCounter || 0),
-    countEnabled: Boolean(persisted?.countEnabled ?? true),
-    countStyle: String(persisted?.countStyle || '(count)'),
-    gcTopName: String(persisted?.gcTopName || '').trim(),
-    gcBottomName: String(persisted?.gcBottomName || '').trim(),
-    gcTopNameEnabled: Boolean(persisted?.gcTopNameEnabled),
-    gcBottomNameEnabled: Boolean(persisted?.gcBottomNameEnabled),
-    gcDelayMs: parseCustomDelayMs(persisted?.gcDelayMs, 5000),
-    dmTopName: String(persisted?.dmTopName || '').trim(),
-    dmBottomName: String(persisted?.dmBottomName || '').trim(),
-    dmTopNameEnabled: Boolean(persisted?.dmTopNameEnabled),
-    dmBottomNameEnabled: Boolean(persisted?.dmBottomNameEnabled),
-    dmDelayMs: parseCustomDelayMs(persisted?.dmDelayMs, 5000),
     sessions: new Map(),
-    gcJob: persisted?.gcJob?.active
-      ? {
-          active: true,
-          senderPhone: normalizeNum(persisted.gcJob.senderPhone || ''),
-          groupJid: persisted.gcJob.groupJid || null,
-          tagNumbers: Array.isArray(persisted.gcJob.tagNumbers) ? persisted.gcJob.tagNumbers : [],
-          topName: String(persisted.gcJob.topName || '').trim(),
-          bottomName: String(persisted.gcJob.bottomName || '').trim(),
-          topNameEnabled: Boolean(persisted.gcJob.topNameEnabled),
-          bottomNameEnabled: Boolean(persisted.gcJob.bottomNameEnabled),
-          delayMs: parseCustomDelayMs(persisted.gcJob.delayMs, 5000),
-          lineIndex: Number(persisted.gcJob.lineIndex || 0),
-          timer: null,
-          busy: false
-        }
-      : null,
-    dmJob: persisted?.dmJob?.active
-      ? {
-          active: true,
-          senderPhone: normalizeNum(persisted.dmJob.senderPhone || ''),
-          dmJids: Array.isArray(persisted.dmJob.dmJids) ? persisted.dmJob.dmJids : [],
-          topName: String(persisted.dmJob.topName || '').trim(),
-          bottomName: String(persisted.dmJob.bottomName || '').trim(),
-          topNameEnabled: Boolean(persisted.dmJob.topNameEnabled),
-          bottomNameEnabled: Boolean(persisted.dmJob.bottomNameEnabled),
-          delayMs: parseCustomDelayMs(persisted.dmJob.delayMs, 5000),
-          lineIndex: Number(persisted.dmJob.lineIndex || 0),
-          targetIndex: Number(persisted.dmJob.targetIndex || 0),
-          timer: null,
-          busy: false
-        }
-      : null
+    gcJobs: new Map(),
+    dmJobs: new Map(),
+    pendingGcJobs: Array.isArray(persisted?.gcJobs) ? persisted.gcJobs : [],
+    pendingDmJobs: Array.isArray(persisted?.dmJobs) ? persisted.dmJobs : []
   };
+
   userRuntimes.set(key, rt);
   return rt;
 }
 
 function saveUserState(rt) {
   try {
-    const payload = {
-      lines: rt.lines,
+    const gcJobsArr = [...rt.gcJobs.values()].map((j) => ({
+      jobId: j.jobId,
+      active: j.active,
+      senderPhone: j.senderPhone,
+      groupJid: j.groupJid,
+      tagNumbers: j.tagNumbers,
+      topName: j.topName,
+      bottomName: j.bottomName,
+      topNameEnabled: j.topNameEnabled,
+      bottomNameEnabled: j.bottomNameEnabled,
+      delayMs: j.delayMs,
+      lineIndex: j.lineIndex
+    }));
+
+    const dmJobsArr = [...rt.dmJobs.values()].map((j) => ({
+      jobId: j.jobId,
+      active: j.active,
+      senderPhone: j.senderPhone,
+      dmJids: j.dmJids,
+      topName: j.topName,
+      bottomName: j.bottomName,
+      topNameEnabled: j.topNameEnabled,
+      bottomNameEnabled: j.bottomNameEnabled,
+      delayMs: j.delayMs,
+      lineIndex: j.lineIndex,
+      targetIndex: j.targetIndex
+    }));
+
+    writeJsonSafe(userStateFile(rt.userId), {
+      accountProfiles: rt.accountProfiles,
       pairedNumbers: rt.pairedNumbers,
       groups: rt.groups,
-      msgCounter: rt.msgCounter,
-      countEnabled: rt.countEnabled,
-      countStyle: rt.countStyle,
-      gcTopName: rt.gcTopName,
-      gcBottomName: rt.gcBottomName,
-      gcTopNameEnabled: rt.gcTopNameEnabled,
-      gcBottomNameEnabled: rt.gcBottomNameEnabled,
-      gcDelayMs: rt.gcDelayMs,
-      dmTopName: rt.dmTopName,
-      dmBottomName: rt.dmBottomName,
-      dmTopNameEnabled: rt.dmTopNameEnabled,
-      dmBottomNameEnabled: rt.dmBottomNameEnabled,
-      dmDelayMs: rt.dmDelayMs,
-      gcJob: rt.gcJob
-        ? {
-            active: rt.gcJob.active,
-            senderPhone: rt.gcJob.senderPhone || '',
-            groupJid: rt.gcJob.groupJid,
-            tagNumbers: rt.gcJob.tagNumbers,
-            topName: rt.gcJob.topName || '',
-            bottomName: rt.gcJob.bottomName || '',
-            topNameEnabled: Boolean(rt.gcJob.topNameEnabled),
-            bottomNameEnabled: Boolean(rt.gcJob.bottomNameEnabled),
-            delayMs: rt.gcJob.delayMs,
-            lineIndex: rt.gcJob.lineIndex
-          }
-        : null,
-      dmJob: rt.dmJob
-        ? {
-            active: rt.dmJob.active,
-            senderPhone: rt.dmJob.senderPhone || '',
-            dmJids: rt.dmJob.dmJids,
-            topName: rt.dmJob.topName || '',
-            bottomName: rt.dmJob.bottomName || '',
-            topNameEnabled: Boolean(rt.dmJob.topNameEnabled),
-            bottomNameEnabled: Boolean(rt.dmJob.bottomNameEnabled),
-            delayMs: rt.dmJob.delayMs,
-            lineIndex: rt.dmJob.lineIndex,
-            targetIndex: rt.dmJob.targetIndex
-          }
-        : null
-    };
-    writeJsonSafe(userStateFile(rt.userId), payload);
+      gcJobs: gcJobsArr,
+      dmJobs: dmJobsArr
+    });
   } catch {}
 }
 
@@ -398,11 +354,15 @@ function getSessionEntry(rt, phone) {
   return rt.sessions.get(clean);
 }
 
-function getActiveSock(rt, preferredPhone = null) {
-  if (preferredPhone) {
-    const entry = rt.sessions.get(normalizeNum(preferredPhone));
-    if (entry && entry.status === 'Online' && entry.sock) return entry;
-  }
+function getExactOnlineSock(rt, phone) {
+  const clean = normalizeNum(phone);
+  if (!clean) return null;
+  const entry = rt.sessions.get(clean);
+  if (entry && entry.status === 'Online' && entry.sock) return entry;
+  return null;
+}
+
+function getFirstOnlineSock(rt) {
   for (const entry of rt.sessions.values()) {
     if (entry.status === 'Online' && entry.sock) return entry;
   }
@@ -446,36 +406,55 @@ function broadcastUserState(userId) {
 
   const accounts = rt.pairedNumbers.map((phone) => {
     const entry = rt.sessions.get(phone);
+    const prof = getAccountProfile(rt, phone);
     const isOnline = entry?.status === 'Online';
+    const activeGc = [...rt.gcJobs.values()].filter((j) => j.active && j.senderPhone === phone).length;
+    const activeDm = [...rt.dmJobs.values()].filter((j) => j.active && j.senderPhone === phone).length;
     return {
       phone,
       status: isOnline ? 'Online' : 'Offline',
-      connectedNumber: entry?.connectedNumber || phone
+      connectedNumber: entry?.connectedNumber || phone,
+      lineCount: prof.lines.length,
+      msgCounter: prof.msgCounter,
+      activeGc,
+      activeDm
     };
   });
 
   const onlineAccounts = accounts.filter((a) => a.status === 'Online');
   const onlineCount = onlineAccounts.length;
   const offlineCount = Math.max(0, accounts.length - onlineCount);
+  const primaryPhone = onlineAccounts[0]?.phone || rt.pairedNumbers[0] || '_default';
+  const primaryProf = getAccountProfile(rt, primaryPhone);
+
+  const activeGcJobs = [...rt.gcJobs.values()]
+    .filter((j) => j.active)
+    .map((j) => ({ jobId: j.jobId, senderPhone: j.senderPhone, groupJid: j.groupJid, delayMs: j.delayMs }));
+  const activeDmJobs = [...rt.dmJobs.values()]
+    .filter((j) => j.active)
+    .map((j) => ({ jobId: j.jobId, senderPhone: j.senderPhone, targets: j.dmJids.length, delayMs: j.delayMs }));
 
   io.to(`user:${rt.userId}`).emit('status_update', {
     brand: PANEL_BRAND,
     status: onlineCount > 0 ? 'Online' : 'Offline',
     connectedNumber: onlineAccounts[0]?.connectedNumber || 'Not Connected',
     accounts,
+    accountProfiles: rt.accountProfiles,
     pairedNumbers: rt.pairedNumbers,
     onlineCount,
     offlineCount,
-    lineCount: rt.lines.length,
-    msgCounter: rt.msgCounter,
-    countEnabled: rt.countEnabled,
-    countStyle: rt.countStyle,
-    gcRunning: Boolean(rt.gcJob?.active),
-    gcSelectedJid: rt.gcJob?.groupJid || '',
-    dmRunning: Boolean(rt.dmJob?.active),
-    dmTargetCount: rt.dmJob?.dmJids?.length || 0,
-    gcDelayMs: rt.gcJob?.delayMs || rt.gcDelayMs || 5000,
-    dmDelayMs: rt.dmJob?.delayMs || rt.dmDelayMs || 5000
+    lineCount: primaryProf.lines.length,
+    msgCounter: primaryProf.msgCounter,
+    countEnabled: primaryProf.countEnabled,
+    countStyle: primaryProf.countStyle,
+    gcRunning: activeGcJobs.length > 0,
+    gcJobs: activeGcJobs,
+    gcSelectedJid: activeGcJobs[0]?.groupJid || '',
+    dmRunning: activeDmJobs.length > 0,
+    dmJobs: activeDmJobs,
+    dmTargetCount: activeDmJobs.reduce((acc, j) => acc + j.targets, 0),
+    gcDelayMs: activeGcJobs[0]?.delayMs || primaryProf.gcDelayMs || 5000,
+    dmDelayMs: activeDmJobs[0]?.delayMs || primaryProf.dmDelayMs || 5000
   });
   io.to(`user:${rt.userId}`).emit('groups_update', rt.groups);
 }
@@ -621,98 +600,155 @@ async function sendLineWithCustomGap(rt, senderEntry, targetJid, text, mentions 
   }
 }
 
-function runGcInterval(rt) {
-  if (!rt.gcJob?.active) return;
-  if (rt.gcJob.timer) clearInterval(rt.gcJob.timer);
+function startGcJobInterval(rt, job) {
+  if (!job?.active) return;
+  if (job.timer) clearInterval(job.timer);
 
-  rt.gcJob.timer = setInterval(async () => {
-    if (!rt.gcJob?.active || rt.gcJob.busy) return;
-    const sender = getActiveSock(rt, rt.gcJob.senderPhone);
-    if (!sender || !rt.lines.length || !rt.gcJob.groupJid) return;
+  job.timer = setInterval(async () => {
+    if (!job.active || job.busy) return;
+    const sender = getExactOnlineSock(rt, job.senderPhone);
+    const prof = getAccountProfile(rt, job.senderPhone);
+    if (!sender || !prof.lines.length || !job.groupJid) return;
 
-    rt.gcJob.busy = true;
+    job.busy = true;
     try {
-      const line = rt.lines[rt.gcJob.lineIndex % rt.lines.length];
-      const currentLineNum = (rt.gcJob.lineIndex % rt.lines.length) + 1;
-      rt.gcJob.lineIndex = (rt.gcJob.lineIndex + 1) % rt.lines.length;
-      rt.msgCounter += 1;
+      const idx = job.lineIndex % prof.lines.length;
+      const line = prof.lines[idx];
+      job.lineIndex = (idx + 1) % prof.lines.length;
+      prof.msgCounter += 1;
       saveUserState(rt);
 
       const { tagText, mentions, details } = await buildGroupMentions(
         rt,
-        rt.gcJob.groupJid,
-        rt.gcJob.tagNumbers,
+        job.groupJid,
+        job.tagNumbers,
         sender.sock
       );
       const finalMsg = formatOutgoingText({
         tagText,
-        topNameEnabled: rt.gcJob.topNameEnabled,
-        topName: rt.gcJob.topName,
-        bottomNameEnabled: rt.gcJob.bottomNameEnabled,
-        bottomName: rt.gcJob.bottomName,
+        topNameEnabled: job.topNameEnabled,
+        topName: job.topName,
+        bottomNameEnabled: job.bottomNameEnabled,
+        bottomName: job.bottomName,
         lineText: line,
-        countEnabled: rt.countEnabled,
-        countStyle: rt.countStyle,
-        countVal: rt.msgCounter
+        countEnabled: prof.countEnabled,
+        countStyle: prof.countStyle,
+        countVal: prof.msgCounter
       });
 
-      const sent = await sendLineWithCustomGap(rt, sender, rt.gcJob.groupJid, finalMsg, mentions, rt.gcJob.delayMs);
+      const sent = await sendLineWithCustomGap(rt, sender, job.groupJid, finalMsg, mentions, job.delayMs);
       if (sent) {
         broadcastUserState(rt.userId);
-        emitUserLog(rt.userId, 'success', `[GC #${rt.msgCounter} +${sender.phone}] Line #${currentLineNum}${details.length ? ` | ${details.join(', ')}` : ''}`);
+        emitUserLog(rt.userId, 'success', `[GC #${prof.msgCounter} +${sender.phone}] Line ${idx + 1}/${prof.lines.length}${details.length ? ` | ${details.join(', ')}` : ''}`);
       }
     } finally {
-      rt.gcJob.busy = false;
+      job.busy = false;
     }
-  }, rt.gcJob.delayMs);
+  }, job.delayMs);
 }
 
-function runDmInterval(rt) {
-  if (!rt.dmJob?.active) return;
-  if (rt.dmJob.timer) clearInterval(rt.dmJob.timer);
+function startDmJobInterval(rt, job) {
+  if (!job?.active) return;
+  if (job.timer) clearInterval(job.timer);
 
-  rt.dmJob.timer = setInterval(async () => {
-    if (!rt.dmJob?.active || rt.dmJob.busy) return;
-    const sender = getActiveSock(rt, rt.dmJob.senderPhone);
-    if (!sender || !rt.lines.length || !rt.dmJob.dmJids.length) return;
+  job.timer = setInterval(async () => {
+    if (!job.active || job.busy) return;
+    const sender = getExactOnlineSock(rt, job.senderPhone);
+    const prof = getAccountProfile(rt, job.senderPhone);
+    if (!sender || !prof.lines.length || !job.dmJids.length) return;
 
-    rt.dmJob.busy = true;
+    job.busy = true;
     try {
-      const targetJid = rt.dmJob.dmJids[rt.dmJob.targetIndex % rt.dmJob.dmJids.length];
-      rt.dmJob.targetIndex = (rt.dmJob.targetIndex + 1) % rt.dmJob.dmJids.length;
-      const line = rt.lines[rt.dmJob.lineIndex % rt.lines.length];
-      const currentLineNum = (rt.dmJob.lineIndex % rt.lines.length) + 1;
-      rt.dmJob.lineIndex = (rt.dmJob.lineIndex + 1) % rt.lines.length;
-      rt.msgCounter += 1;
+      const targetJid = job.dmJids[job.targetIndex % job.dmJids.length];
+      job.targetIndex = (job.targetIndex + 1) % job.dmJids.length;
+      const idx = job.lineIndex % prof.lines.length;
+      const line = prof.lines[idx];
+      job.lineIndex = (idx + 1) % prof.lines.length;
+      prof.msgCounter += 1;
       saveUserState(rt);
 
       const finalMsg = formatOutgoingText({
         tagText: '',
-        topNameEnabled: rt.dmJob.topNameEnabled,
-        topName: rt.dmJob.topName,
-        bottomNameEnabled: rt.dmJob.bottomNameEnabled,
-        bottomName: rt.dmJob.bottomName,
+        topNameEnabled: job.topNameEnabled,
+        topName: job.topName,
+        bottomNameEnabled: job.bottomNameEnabled,
+        bottomName: job.bottomName,
         lineText: line,
-        countEnabled: rt.countEnabled,
-        countStyle: rt.countStyle,
-        countVal: rt.msgCounter
+        countEnabled: prof.countEnabled,
+        countStyle: prof.countStyle,
+        countVal: prof.msgCounter
       });
 
-      const sent = await sendLineWithCustomGap(rt, sender, targetJid, finalMsg, [], rt.dmJob.delayMs);
+      const sent = await sendLineWithCustomGap(rt, sender, targetJid, finalMsg, [], job.delayMs);
       if (sent) {
         broadcastUserState(rt.userId);
-        emitUserLog(rt.userId, 'success', `[DM #${rt.msgCounter} +${sender.phone}] Line #${currentLineNum} -> ${jidKey(targetJid)}`);
+        emitUserLog(rt.userId, 'success', `[DM #${prof.msgCounter} +${sender.phone}] Line ${idx + 1}/${prof.lines.length} -> ${jidKey(targetJid)}`);
       }
     } finally {
-      rt.dmJob.busy = false;
+      job.busy = false;
     }
-  }, rt.dmJob.delayMs);
+  }, job.delayMs);
+}
+
+function resumePersistedJobsForAccount(rt, phone) {
+  const clean = normalizeNum(phone);
+  for (const saved of rt.pendingGcJobs || []) {
+    if (normalizeNum(saved.senderPhone) === clean && saved.active && saved.groupJid) {
+      const jobId = `${clean}:${saved.groupJid}`;
+      const existing = rt.gcJobs.get(jobId);
+      if (!existing || !existing.active) {
+        const job = {
+          jobId,
+          active: true,
+          senderPhone: clean,
+          groupJid: saved.groupJid,
+          tagNumbers: Array.isArray(saved.tagNumbers) ? saved.tagNumbers : [],
+          topName: String(saved.topName || '').trim(),
+          bottomName: String(saved.bottomName || '').trim(),
+          topNameEnabled: Boolean(saved.topNameEnabled),
+          bottomNameEnabled: Boolean(saved.bottomNameEnabled),
+          delayMs: parseCustomDelayMs(saved.delayMs, 5000),
+          lineIndex: Number(saved.lineIndex || 0),
+          timer: null,
+          busy: false
+        };
+        rt.gcJobs.set(jobId, job);
+        startGcJobInterval(rt, job);
+      }
+    }
+  }
+  for (const saved of rt.pendingDmJobs || []) {
+    if (normalizeNum(saved.senderPhone) === clean && saved.active && Array.isArray(saved.dmJids) && saved.dmJids.length) {
+      const jobId = clean;
+      const existing = rt.dmJobs.get(jobId);
+      if (!existing || !existing.active) {
+        const job = {
+          jobId,
+          active: true,
+          senderPhone: clean,
+          dmJids: saved.dmJids,
+          topName: String(saved.topName || '').trim(),
+          bottomName: String(saved.bottomName || '').trim(),
+          topNameEnabled: Boolean(saved.topNameEnabled),
+          bottomNameEnabled: Boolean(saved.bottomNameEnabled),
+          delayMs: parseCustomDelayMs(saved.delayMs, 5000),
+          lineIndex: Number(saved.lineIndex || 0),
+          targetIndex: Number(saved.targetIndex || 0),
+          timer: null,
+          busy: false
+        };
+        rt.dmJobs.set(jobId, job);
+        startDmJobInterval(rt, job);
+      }
+    }
+  }
 }
 
 async function connectWhatsAppForUser(rt, phone, requestPair = false) {
   const clean = normalizeNum(phone);
   if (!clean || clean.length < 10) return;
 
+  getAccountProfile(rt, clean);
   if (!rt.pairedNumbers.includes(clean)) {
     if (rt.pairedNumbers.length >= MAX_ACCOUNTS_PER_USER) {
       return emitUserLog(rt.userId, 'error', `[LIMIT] Max ${MAX_ACCOUNTS_PER_USER} accounts per user.`);
@@ -771,8 +807,7 @@ async function connectWhatsAppForUser(rt, phone, requestPair = false) {
         broadcastUserState(rt.userId);
         emitUserLog(rt.userId, 'success', `[ONLINE] +${num} connected.`);
         await syncUserGroups(rt, entry);
-        if (rt.gcJob?.active) runGcInterval(rt);
-        if (rt.dmJob?.active) runDmInterval(rt);
+        resumePersistedJobsForAccount(rt, clean);
       }
 
       if (connection === 'close') {
@@ -832,9 +867,17 @@ io.on('connection', (socket) => {
 
   const isPremium = () => Boolean(loadUsers().find((u) => u.id === socket.data.user.userId)?.premium);
 
+  const resolveAccountPhone = (phone) => {
+    const clean = normalizeNum(phone);
+    if (clean) return clean;
+    const firstOn = getFirstOnlineSock(rt);
+    return firstOn?.phone || rt.pairedNumbers[0] || '_default';
+  };
+
   socket.on('refresh_groups', async ({ senderPhone } = {}) => {
-    const sender = getActiveSock(rt, senderPhone);
-    if (!sender) return emitUserLog(userId, 'error', '[GC SYNC] No online WhatsApp account.');
+    const clean = resolveAccountPhone(senderPhone);
+    const sender = getExactOnlineSock(rt, clean);
+    if (!sender) return emitUserLog(userId, 'error', `[GC SYNC] +${clean} is not online.`);
     await syncUserGroups(rt, sender);
   });
 
@@ -852,49 +895,62 @@ io.on('connection', (socket) => {
     if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Unlink requires PREMIUM.');
     const target = normalizeNum(phone) || [...rt.sessions.keys()][0] || '';
     if (!target) return;
+
+    for (const [k, job] of rt.gcJobs.entries()) {
+      if (job.senderPhone === target) { if (job.timer) clearInterval(job.timer); rt.gcJobs.delete(k); }
+    }
+    for (const [k, job] of rt.dmJobs.entries()) {
+      if (job.senderPhone === target) { if (job.timer) clearInterval(job.timer); rt.dmJobs.delete(k); }
+    }
+
     const entry = rt.sessions.get(target);
     if (entry?.sock) { try { await entry.sock.logout(); } catch {} }
     const authPath = path.join(userAuthDir(userId), target);
     if (fs.existsSync(authPath)) fs.rmSync(authPath, { recursive: true, force: true });
     rt.sessions.delete(target);
     rt.pairedNumbers = rt.pairedNumbers.filter((n) => n !== target);
-    if (![...rt.sessions.values()].some((s) => s.status === 'Online')) {
-      if (rt.gcJob?.timer) clearInterval(rt.gcJob.timer);
-      if (rt.dmJob?.timer) clearInterval(rt.dmJob.timer);
-      rt.gcJob = null;
-      rt.dmJob = null;
-    }
     saveUserState(rt);
     broadcastUserState(userId);
   });
 
-  socket.on('upload_lines', ({ lines }) => {
-    if (!Array.isArray(lines) || !lines.length) return emitUserLog(userId, 'error', '[ERROR] File is empty.');
-    rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
+  socket.on('upload_lines', ({ senderPhone, lines }) => {
+    const parsed = parseTxtLines(lines);
+    if (!parsed.length) return emitUserLog(userId, 'error', '[ERROR] File is empty.');
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
+    prof.lines = parsed;
+    prof.lineIndex = 0;
     saveUserState(rt);
     broadcastUserState(userId);
-    emitUserLog(userId, 'success', `[LINES] ${rt.lines.length} lines loaded.`);
+    emitUserLog(userId, 'success', `[LINES +${cleanPhone}] ${prof.lines.length} lines loaded (line-by-line).`);
   });
 
-  socket.on('update_count_config', ({ enabled, style, reset }) => {
-    if (typeof enabled === 'boolean') rt.countEnabled = enabled;
-    if (typeof style === 'string' && style.trim()) rt.countStyle = style.trim();
-    if (reset) rt.msgCounter = 0;
+  socket.on('update_count_config', ({ senderPhone, enabled, style, reset }) => {
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
+    if (typeof enabled === 'boolean') prof.countEnabled = enabled;
+    if (typeof style === 'string' && style.trim()) prof.countStyle = style.trim();
+    if (reset) prof.msgCounter = 0;
     saveUserState(rt);
     broadcastUserState(userId);
   });
 
-  socket.on('update_gc_names', ({ topNameEnabled, topName, bottomNameEnabled, bottomName, targetName }) => {
-    if (typeof topNameEnabled === 'boolean') rt.gcTopNameEnabled = topNameEnabled;
-    if (typeof bottomNameEnabled === 'boolean') rt.gcBottomNameEnabled = bottomNameEnabled;
-    if (typeof topName === 'string') rt.gcTopName = topName.trim();
-    if (typeof bottomName === 'string') rt.gcBottomName = bottomName.trim();
-    if (!rt.gcTopName && typeof targetName === 'string') rt.gcTopName = targetName.trim();
-    if (rt.gcJob?.active) {
-      rt.gcJob.topNameEnabled = rt.gcTopNameEnabled;
-      rt.gcJob.bottomNameEnabled = rt.gcBottomNameEnabled;
-      rt.gcJob.topName = rt.gcTopName;
-      rt.gcJob.bottomName = rt.gcBottomName;
+  socket.on('update_gc_names', ({ senderPhone, topNameEnabled, topName, bottomNameEnabled, bottomName, targetName }) => {
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
+    if (typeof topNameEnabled === 'boolean') prof.gcTopNameEnabled = topNameEnabled;
+    if (typeof bottomNameEnabled === 'boolean') prof.gcBottomNameEnabled = bottomNameEnabled;
+    if (typeof topName === 'string') prof.gcTopName = topName.trim();
+    if (typeof bottomName === 'string') prof.gcBottomName = bottomName.trim();
+    if (!prof.gcTopName && typeof targetName === 'string') prof.gcTopName = targetName.trim();
+
+    for (const job of rt.gcJobs.values()) {
+      if (job.senderPhone === cleanPhone && job.active) {
+        job.topNameEnabled = prof.gcTopNameEnabled;
+        job.bottomNameEnabled = prof.gcBottomNameEnabled;
+        job.topName = prof.gcTopName;
+        job.bottomName = prof.gcBottomName;
+      }
     }
     saveUserState(rt);
     broadcastUserState(userId);
@@ -912,12 +968,17 @@ io.on('connection', (socket) => {
     delayMs,
     lines
   }) => {
-    if (Array.isArray(lines) && lines.length) {
-      rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const sender = getExactOnlineSock(rt, cleanPhone);
+    if (!sender) return emitUserLog(userId, 'error', `[ERROR] Selected account +${cleanPhone} is not online.`);
+
+    const prof = getAccountProfile(rt, cleanPhone);
+    const incomingLines = parseTxtLines(lines);
+    if (incomingLines.length) {
+      prof.lines = incomingLines;
+      prof.lineIndex = 0;
     }
-    if (!rt.lines.length) return emitUserLog(userId, 'error', '[ERROR] Upload .txt lines first.');
-    const sender = getActiveSock(rt, senderPhone);
-    if (!sender) return emitUserLog(userId, 'error', '[ERROR] Pair WhatsApp first.');
+    if (!prof.lines.length) return emitUserLog(userId, 'error', `[ERROR] Upload .txt lines for +${cleanPhone} first.`);
 
     const selectedJid = String(groupJid || gcTarget || '').trim();
     if (!selectedJid.endsWith('@g.us')) {
@@ -927,12 +988,16 @@ io.on('connection', (socket) => {
     const cleanTags = isPremium()
       ? (Array.isArray(tagNumbers) ? tagNumbers : parseQuoteList(tagNumbers)).map(normalizeNum).filter((n) => n.length >= 7)
       : [];
-    const customMs = parseCustomDelayMs(delayMs, 5000);
+    const customMs = parseCustomDelayMs(delayMs, prof.gcDelayMs || 5000);
 
-    if (rt.gcJob?.timer) clearInterval(rt.gcJob.timer);
-    rt.gcJob = {
+    const jobId = `${cleanPhone}:${selectedJid}`;
+    const existing = rt.gcJobs.get(jobId);
+    if (existing?.timer) clearInterval(existing.timer);
+
+    const job = {
+      jobId,
       active: true,
-      senderPhone: sender.phone,
+      senderPhone: cleanPhone,
       groupJid: selectedJid,
       tagNumbers: cleanTags,
       topName: String(topName || '').trim(),
@@ -944,121 +1009,167 @@ io.on('connection', (socket) => {
       timer: null,
       busy: false
     };
-    rt.gcTopName = rt.gcJob.topName;
-    rt.gcBottomName = rt.gcJob.bottomName;
-    rt.gcTopNameEnabled = rt.gcJob.topNameEnabled;
-    rt.gcBottomNameEnabled = rt.gcJob.bottomNameEnabled;
-    rt.gcDelayMs = customMs;
+
+    prof.gcTopName = job.topName;
+    prof.gcBottomName = job.bottomName;
+    prof.gcTopNameEnabled = job.topNameEnabled;
+    prof.gcBottomNameEnabled = job.bottomNameEnabled;
+    prof.gcDelayMs = customMs;
+
+    rt.gcJobs.set(jobId, job);
     saveUserState(rt);
     broadcastUserState(userId);
-    runGcInterval(rt);
-    emitUserLog(userId, 'success', `[GC START +${sender.phone}] ${selectedJid} | Delay: ${customMs}ms`);
+    startGcJobInterval(rt, job);
+    emitUserLog(userId, 'success', `[GC START +${cleanPhone}] ${selectedJid} | Lines: ${prof.lines.length} | Delay: ${customMs}ms`);
   });
 
-  socket.on('update_gc_delay', ({ delayMs }) => {
+  socket.on('update_gc_delay', ({ senderPhone, groupJid, delayMs }) => {
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
     const customMs = parseCustomDelayMs(delayMs, 5000);
-    rt.gcDelayMs = customMs;
-    if (rt.gcJob?.active) { rt.gcJob.delayMs = customMs; runGcInterval(rt); }
+    prof.gcDelayMs = customMs;
+
+    for (const job of rt.gcJobs.values()) {
+      if (job.senderPhone === cleanPhone && (!groupJid || job.groupJid === groupJid) && job.active) {
+        job.delayMs = customMs;
+        startGcJobInterval(rt, job);
+      }
+    }
     saveUserState(rt);
     broadcastUserState(userId);
   });
 
-  socket.on('stop_gc_loop', () => {
-    if (rt.gcJob?.timer) clearInterval(rt.gcJob.timer);
-    rt.gcJob = null;
+  socket.on('stop_gc_loop', ({ senderPhone, groupJid } = {}) => {
+    const cleanPhone = normalizeNum(senderPhone);
+    for (const [k, job] of rt.gcJobs.entries()) {
+      const matchPhone = !cleanPhone || job.senderPhone === cleanPhone;
+      const matchGc = !groupJid || job.groupJid === groupJid;
+      if (matchPhone && matchGc) {
+        if (job.timer) clearInterval(job.timer);
+        rt.gcJobs.delete(k);
+      }
+    }
     saveUserState(rt);
     broadcastUserState(userId);
+    emitUserLog(userId, 'info', `[GC STOP] ${cleanPhone ? `+${cleanPhone}` : 'All'} halted.`);
   });
 
-  socket.on('update_dm_target_name', ({ topNameEnabled, targetName }) => {
-    if (typeof topNameEnabled === 'boolean') rt.dmTopNameEnabled = topNameEnabled;
-    if (typeof targetName === 'string') rt.dmTopName = targetName.trim();
-    if (rt.dmJob?.active) {
-      rt.dmJob.topNameEnabled = rt.dmTopNameEnabled;
-      rt.dmJob.topName = rt.dmTopName;
+  socket.on('update_dm_target_name', ({ senderPhone, topNameEnabled, targetName }) => {
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
+    if (typeof topNameEnabled === 'boolean') prof.dmTopNameEnabled = topNameEnabled;
+    if (typeof targetName === 'string') prof.dmTopName = targetName.trim();
+    const job = rt.dmJobs.get(cleanPhone);
+    if (job?.active) {
+      job.topNameEnabled = prof.dmTopNameEnabled;
+      job.topName = prof.dmTopName;
     }
     saveUserState(rt);
   });
 
-  socket.on('update_dm_delay', ({ delayMs }) => {
+  socket.on('update_dm_delay', ({ senderPhone, delayMs }) => {
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const prof = getAccountProfile(rt, cleanPhone);
     const customMs = parseCustomDelayMs(delayMs, 5000);
-    rt.dmDelayMs = customMs;
-    if (rt.dmJob?.active) { rt.dmJob.delayMs = customMs; runDmInterval(rt); }
+    prof.dmDelayMs = customMs;
+    const job = rt.dmJobs.get(cleanPhone);
+    if (job?.active) {
+      job.delayMs = customMs;
+      startDmJobInterval(rt, job);
+    }
     saveUserState(rt);
   });
 
   socket.on('start_dm_loop', ({ senderPhone, dmNumbers, topNameEnabled, targetName, delayMs, lines }) => {
     if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Direct Feed requires PREMIUM.');
-    if (Array.isArray(lines) && lines.length) {
-      rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const sender = getExactOnlineSock(rt, cleanPhone);
+    if (!sender) return emitUserLog(userId, 'error', `[ERROR] Selected account +${cleanPhone} is not online.`);
+
+    const prof = getAccountProfile(rt, cleanPhone);
+    const incomingLines = parseTxtLines(lines);
+    if (incomingLines.length) {
+      prof.lines = incomingLines;
+      prof.lineIndex = 0;
     }
-    if (!rt.lines.length) return emitUserLog(userId, 'error', '[ERROR] Upload .txt file first.');
-    const sender = getActiveSock(rt, senderPhone);
-    if (!sender) return emitUserLog(userId, 'error', '[ERROR] Pair WhatsApp first.');
+    if (!prof.lines.length) return emitUserLog(userId, 'error', `[ERROR] Upload .txt file for +${cleanPhone} first.`);
 
     const cleanNumbers = (Array.isArray(dmNumbers) ? dmNumbers : parseQuoteList(dmNumbers))
       .map(normalizeNum)
       .filter((n) => n.length >= 7);
     if (!cleanNumbers.length) return emitUserLog(userId, 'error', '[ERROR] Enter number.');
 
-    const customMs = parseCustomDelayMs(delayMs, 5000);
-    if (rt.dmJob?.timer) clearInterval(rt.dmJob.timer);
-    rt.dmJob = {
+    const customMs = parseCustomDelayMs(delayMs, prof.dmDelayMs || 5000);
+    const existing = rt.dmJobs.get(cleanPhone);
+    if (existing?.timer) clearInterval(existing.timer);
+
+    const job = {
+      jobId: cleanPhone,
       active: true,
-      senderPhone: sender.phone,
+      senderPhone: cleanPhone,
       dmJids: cleanNumbers.map((n) => `${n}@s.whatsapp.net`),
-      topName: typeof targetName === 'string' ? targetName.trim() : rt.dmTopName,
-      bottomName: rt.dmBottomName,
-      topNameEnabled: typeof topNameEnabled === 'boolean' ? topNameEnabled : rt.dmTopNameEnabled,
-      bottomNameEnabled: rt.dmBottomNameEnabled,
+      topName: typeof targetName === 'string' ? targetName.trim() : prof.dmTopName,
+      bottomName: prof.dmBottomName,
+      topNameEnabled: typeof topNameEnabled === 'boolean' ? topNameEnabled : prof.dmTopNameEnabled,
+      bottomNameEnabled: prof.dmBottomNameEnabled,
       delayMs: customMs,
       lineIndex: 0,
       targetIndex: 0,
       timer: null,
       busy: false
     };
-    rt.dmDelayMs = customMs;
+    prof.dmDelayMs = customMs;
+    rt.dmJobs.set(cleanPhone, job);
     saveUserState(rt);
     broadcastUserState(userId);
-    runDmInterval(rt);
+    startDmJobInterval(rt, job);
   });
 
-  socket.on('stop_dm_loop', () => {
+  socket.on('stop_dm_loop', ({ senderPhone } = {}) => {
     if (!isPremium()) return;
-    if (rt.dmJob?.timer) clearInterval(rt.dmJob.timer);
-    rt.dmJob = null;
+    const cleanPhone = normalizeNum(senderPhone);
+    if (cleanPhone) {
+      const job = rt.dmJobs.get(cleanPhone);
+      if (job?.timer) clearInterval(job.timer);
+      rt.dmJobs.delete(cleanPhone);
+    } else {
+      for (const [k, job] of rt.dmJobs.entries()) {
+        if (job.timer) clearInterval(job.timer);
+        rt.dmJobs.delete(k);
+      }
+    }
     saveUserState(rt);
     broadcastUserState(userId);
   });
 
-  // Separate Slide (quoted/reply) vs Swipe (fast sequential)
   socket.on('send_slide_swipe', async ({ senderPhone, targetJid, mode = 'slide', count = 1, text = '', lines = [] }) => {
     if (!isPremium()) return emitUserLog(userId, 'error', '[PREMIUM] Slide/Swipe requires PREMIUM.');
-    const sender = getActiveSock(rt, senderPhone);
+    const cleanPhone = resolveAccountPhone(senderPhone);
+    const sender = getExactOnlineSock(rt, cleanPhone);
     const cleanTarget = String(targetJid || '').trim();
-    if (!sender || !cleanTarget) return emitUserLog(userId, 'error', '[SLIDE/SWIPE] Connect WhatsApp & select target.');
+    if (!sender || !cleanTarget) return emitUserLog(userId, 'error', `[SLIDE/SWIPE] +${cleanPhone} offline or target missing.`);
     const jid = cleanTarget.includes('@') ? cleanTarget : `${normalizeNum(cleanTarget)}@s.whatsapp.net`;
 
-    if (Array.isArray(lines) && lines.length) {
-      rt.lines = lines.map((l) => String(l).trim()).filter(Boolean).slice(0, MAX_LINES_PER_USER);
-    }
-    const pool = rt.lines.length ? rt.lines : [String(text || '').trim() || 'Slide'];
+    const prof = getAccountProfile(rt, cleanPhone);
+    const incomingLines = parseTxtLines(lines);
+    if (incomingLines.length) prof.lines = incomingLines;
+    const pool = prof.lines.length ? prof.lines : parseTxtLines(text || 'Slide');
     const total = Math.min(10, Math.max(1, Number(count) || 1));
     const actionMode = mode === 'swipe' ? 'swipe' : 'slide';
 
     let lastMsg = null;
     for (let i = 0; i < total; i++) {
-      rt.msgCounter += 1;
+      prof.msgCounter += 1;
       const body = formatOutgoingText({
         tagText: '',
-        topNameEnabled: rt.gcTopNameEnabled,
-        topName: rt.gcTopName,
-        bottomNameEnabled: rt.gcBottomNameEnabled,
-        bottomName: rt.gcBottomName,
-        lineText: pool[(rt.msgCounter - 1) % pool.length],
-        countEnabled: rt.countEnabled,
-        countStyle: rt.countStyle,
-        countVal: rt.msgCounter
+        topNameEnabled: prof.gcTopNameEnabled,
+        topName: prof.gcTopName,
+        bottomNameEnabled: prof.gcBottomNameEnabled,
+        bottomName: prof.gcBottomName,
+        lineText: pool[(prof.msgCounter - 1) % pool.length],
+        countEnabled: prof.countEnabled,
+        countStyle: prof.countStyle,
+        countVal: prof.msgCounter
       });
       const quoteRef = actionMode === 'slide' ? lastMsg : null;
       const sent = await sendLineWithCustomGap(rt, sender, jid, body, [], MIN_CUSTOM_DELAY, quoteRef);
@@ -1066,12 +1177,11 @@ io.on('connection', (socket) => {
     }
     saveUserState(rt);
     broadcastUserState(userId);
-    emitUserLog(userId, 'success', `[${actionMode.toUpperCase()}] Sent ${total} -> ${jidKey(jid)}`);
+    emitUserLog(userId, 'success', `[${actionMode.toUpperCase()} +${cleanPhone}] Sent ${total} -> ${jidKey(jid)}`);
   });
 });
 
 restoreAllUsersSessions();
 server.listen(PORT, () => {
-  const existingTracks = fs.readdirSync(TRACKS_DIR).filter((f) => /\.(mp3|ogg|wav|m4a)$/i.test(f));
-  console.log(`${PANEL_BRAND} public multi-user running on port ${PORT} | Tracks: ${existingTracks.length ? existingTracks.join(', ') : 'NONE'}`);
+  console.log(`${PANEL_BRAND} public multi-user running on port ${PORT}`);
 });
