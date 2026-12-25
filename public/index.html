@@ -10,27 +10,27 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --bg: #050911;
-      --surface: #0b1320;
-      --surface-2: #101c2e;
-      --line: rgba(34, 211, 238, 0.22);
-      --accent: #06b6d4;
-      --accent-soft: #22d3ee;
-      --text: #eefaff;
-      --muted: #84a4b5;
-      --ok: #10b981;
-      --err: #fb7185;
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-2: #18181d;
+      --line: rgba(255, 255, 255, 0.12);
+      --accent: #e4e4e7;
+      --accent-soft: #f4f4f5;
+      --text: #f4f4f5;
+      --muted: #9ca3af;
+      --ok: #d4d4d8;
+      --err: #a1a1aa;
     }
 
     body.premium-mode {
-      --bg: #090704;
-      --surface: #140f08;
-      --surface-2: #1f170c;
-      --line: rgba(245, 158, 11, 0.28);
-      --accent: #f59e0b;
-      --accent-soft: #fbbf24;
-      --text: #fffbeb;
-      --muted: #c8ad7e;
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-2: #18181d;
+      --line: rgba(255, 255, 255, 0.16);
+      --accent: #e4e4e7;
+      --accent-soft: #ffffff;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -47,9 +47,9 @@
     .bg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
     .bg-video {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-      opacity: 0; transition: opacity 0.45s ease; filter: brightness(0.32) contrast(1.1);
+      opacity: 0; transition: opacity 0.45s ease; filter: grayscale(1) brightness(0.24) contrast(1.15);
     }
-    .bg-video.show { opacity: 0.35; }
+    .bg-video.show { opacity: 0.25; }
     #auraCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
     .toast {
@@ -59,22 +59,22 @@
       letter-spacing: 0.1em; text-transform: uppercase; opacity: 0; transition: 0.25s ease;
     }
     .toast.show { transform: translate(-50%, 0); opacity: 1; }
-    .toast.ok { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
-    .toast.warn { border-color: rgba(245, 158, 11, 0.7); color: #fde68a; }
+    .toast.ok { border-color: rgba(244, 244, 245, 0.45); color: #f4f4f5; }
+    .toast.warn { border-color: rgba(212, 212, 216, 0.45); color: #e4e4e7; }
 
     .breach {
       position: fixed; inset: 0; z-index: 180; display: grid; place-items: center;
-      background: rgba(5, 9, 17, 0.94); opacity: 0; pointer-events: none; transition: opacity 0.2s;
+      background: rgba(9, 9, 11, 0.96); opacity: 0; pointer-events: none; transition: opacity 0.2s;
     }
     .breach.active { opacity: 1; pointer-events: all; }
     .breach-title { font-family: 'Cinzel', serif; font-size: clamp(1.3rem, 4vw, 2rem); font-weight: 900; letter-spacing: 0.22em; color: var(--accent-soft); }
 
     .gate { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
     .gate-card {
-      width: 100%; max-width: 390px; background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(14px);
+      width: 100%; max-width: 390px; background: rgba(17, 17, 20, 0.92); backdrop-filter: blur(14px);
       border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 20px; padding: 24px;
     }
-    body.premium-mode .gate-card { background: rgba(20, 15, 8, 0.92); }
+    body.premium-mode .gate-card { background: rgba(17, 17, 20, 0.94); }
     .brand { font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: 0.18em; color: var(--accent-soft); }
 
     .field { margin-bottom: 12px; }
@@ -96,14 +96,14 @@
     .shell { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 14px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 12px 16px; background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(12px);
+      padding: 12px 16px; background: rgba(17, 17, 20, 0.92); backdrop-filter: blur(12px);
       border: 1px solid var(--line); border-radius: 16px;
     }
-    body.premium-mode .topbar { background: rgba(20, 15, 8, 0.92); }
+    body.premium-mode .topbar { background: rgba(17, 17, 20, 0.94); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .chip { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line); }
-    .chip.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.45); }
-    .chip.err { color: var(--err); border-color: rgba(251, 113, 133, 0.4); }
+    .chip.ok { color: var(--ok); border-color: rgba(244, 244, 245, 0.35); }
+    .chip.err { color: var(--err); border-color: rgba(161, 161, 170, 0.35); }
 
     .nav {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
@@ -119,20 +119,20 @@
       border-radius: 999px; padding: 7px 13px; font-size: 0.72rem; font-weight: 800;
       letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
     }
-    .tab.active { background: var(--accent); color: #050911; }
+    .tab.active { background: var(--accent); color: #09090b; }
 
     .actions { display: flex; gap: 8px; align-items: center; }
     .btn { border: none; border-radius: 10px; padding: 9px 14px; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
-    .btn-accent { background: var(--accent); color: #050911; }
+    .btn-accent { background: var(--accent); color: #09090b; }
     .btn-ghost { background: var(--surface-2); color: var(--accent-soft); border: 1px solid var(--line); }
-    .btn-go { background: var(--ok); color: #050911; }
-    .btn-kill { background: rgba(251, 113, 133, 0.16); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.4); }
+    .btn-go { background: var(--accent); color: #09090b; }
+    .btn-kill { background: rgba(255, 255, 255, 0.07); color: #d4d4d8; border: 1px solid rgba(255, 255, 255, 0.22); }
 
     .panel {
-      background: rgba(11, 19, 32, 0.9); backdrop-filter: blur(12px);
+      background: rgba(17, 17, 20, 0.92); backdrop-filter: blur(12px);
       border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px;
     }
-    body.premium-mode .panel { background: rgba(20, 15, 8, 0.92); }
+    body.premium-mode .panel { background: rgba(17, 17, 20, 0.94); }
     .panel-title { font-family: 'Cinzel', serif; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.14em; color: var(--accent-soft); margin-bottom: 12px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
@@ -149,7 +149,7 @@
     .track { width: 40px; height: 22px; border-radius: 999px; background: var(--surface-2); position: relative; }
     .track::after { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); position: absolute; top: 3px; left: 3px; transition: 0.2s; }
     .switch input:checked + .track { background: var(--accent); }
-    .switch input:checked + .track::after { transform: translateX(18px); background: #050911; }
+    .switch input:checked + .track::after { transform: translateX(18px); background: #09090b; }
 
     .preview { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--bg); border-left: 3px solid var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; white-space: pre-line; }
     .pair-box { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--accent); text-align: center; font-family: 'JetBrains Mono', monospace; font-weight: 800; color: var(--accent-soft); display: none; }
@@ -159,11 +159,37 @@
     .acct { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
     .acct.sel { border-color: var(--accent); }
 
+    /* Per-number Group Matrix cards */
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .filter-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.72rem; font-weight: 800;
+      background: var(--bg); color: var(--muted); border: 1px solid var(--line); cursor: pointer;
+    }
+    .filter-pill.active { background: var(--accent); color: #09090b; border-color: var(--accent); }
+
+    .gc-stack { display: grid; gap: 12px; }
+    .gc-acct-card {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+    }
+    .gc-acct-card.bound { border-color: var(--accent); }
+    .gc-acct-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line);
+    }
+    .gc-list { display: grid; gap: 6px; margin-top: 8px; max-height: 190px; overflow-y: auto; }
+    .gc-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line);
+      font-size: 0.78rem;
+    }
+    .gc-item-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gc-item-jid { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted); }
+
     .console { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; height: 300px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
     .l-ok { color: var(--accent-soft); } .l-err { color: var(--err); } .l-info { color: var(--muted); }
     .err { color: var(--err); font-size: 0.78rem; margin-top: 6px; }
 
-    .modal { position: fixed; inset: 0; z-index: 190; background: rgba(5, 9, 17, 0.85); display: none; place-items: center; padding: 20px; }
+    .modal { position: fixed; inset: 0; z-index: 190; background: rgba(9, 9, 11, 0.88); display: none; place-items: center; padding: 20px; }
     .modal.open { display: grid; }
     .modal-card { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--accent); border-radius: 18px; padding: 20px; }
     .hidden { display: none; }
@@ -279,34 +305,23 @@
 
     <section id="gcPane" class="pane">
       <div class="panel">
-        <div class="panel-title">Group Matrix (Multi-Run)</div>
+        <div class="panel-title">Group Matrix • Separate Per Number</div>
+        <div id="gcOwnerFilter" class="filter-bar"></div>
+        <div id="gcAccountCards" class="gc-stack"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Shared Frame &amp; Preview</div>
         <div class="grid-2">
           <div>
-            <div class="field">
-              <label>Group</label>
-              <div class="row">
-                <select id="gcSelect"></select>
-                <button class="btn btn-ghost" onclick="syncGroups()">Sync</button>
-              </div>
-            </div>
             <div class="field pro-only hidden"><label>Tag Numbers</label><textarea id="gcTags" placeholder="91xxxxxxxxxx" oninput="syncPreview()"></textarea></div>
-          </div>
-          <div>
             <label class="switch"><span>Name Frame</span><input type="checkbox" id="gcNameOn" onchange="syncPreview()" /><span class="track"></span></label>
             <div class="field"><input id="gcTop" placeholder="Top name" oninput="syncPreview()" /></div>
             <div class="field"><input id="gcBottom" placeholder="Bottom name" oninput="syncPreview()" /></div>
-            <div class="field">
-              <div class="row">
-                <input id="gcDelay" type="number" value="5" min="1" />
-                <button class="btn btn-ghost" onclick="updateGcDelay()">Delay</button>
-              </div>
-            </div>
           </div>
-        </div>
-        <div id="gcPreview" class="preview"></div>
-        <div class="actions" style="margin-top:12px;">
-          <button class="btn btn-go" style="flex:1;" onclick="startGc()">Start Selected Account</button>
-          <button class="btn btn-kill" onclick="stopGc()">Stop Selected</button>
+          <div>
+            <div id="gcPreview" class="preview"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -355,10 +370,11 @@
     let socket = null;
     let isPro = false, forceNormal = false;
     let selectedPhone = '';
+    let gcFilterPhone = 'ALL';
     let accounts = [], profiles = {}, groups = [];
     let accountLinesMap = {};
+    let perAccountGcState = {}; // phone -> { groupJid, delay }
 
-    // Password wave bars
     const waveBox = document.getElementById('passWave');
     for (let i = 0; i < 16; i++) {
       const b = document.createElement('span');
@@ -374,7 +390,6 @@
       });
     }
 
-    // Subtle canvas aura
     const canvas = document.getElementById('auraCanvas');
     const ctx = canvas.getContext('2d');
     let phase = 0;
@@ -383,7 +398,7 @@
     (function loopAura() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       phase += 0.015;
-      const col = isPro && !forceNormal ? 'rgba(245,158,11,0.12)' : 'rgba(6,182,212,0.12)';
+      const col = isPro && !forceNormal ? 'rgba(255,255,255,0.08)' : 'rgba(228,228,231,0.06)';
       for (let i = 0; i < 6; i++) {
         const x = ((i + 0.5) / 6) * canvas.width + Math.sin(phase + i) * 14;
         const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
@@ -435,6 +450,7 @@
     function switchTab(id) {
       document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === id));
       document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+      if (id === 'gcPane') renderGroupMatrix();
     }
 
     function fmtCount(tpl, n) {
@@ -455,8 +471,10 @@
       parts.push('[line]');
       let out = parts.join('\n');
       if (on) out += `\n\n${fmtCount(style, n)}`;
-      document.getElementById('gcPreview').textContent = out;
-      document.getElementById('dmPreview').textContent = `[line]${on ? `\n\n${fmtCount(style, n)}` : ''}`;
+      const prev = document.getElementById('gcPreview');
+      if (prev) prev.textContent = out;
+      const dmPrev = document.getElementById('dmPreview');
+      if (dmPrev) dmPrev.textContent = `[line]${on ? `\n\n${fmtCount(style, n)}` : ''}`;
     }
 
     function renderAccounts() {
@@ -477,13 +495,123 @@
       `).join('');
       document.getElementById('activeAcctLabel').textContent = `Bound: +${selectedPhone}`;
     }
-    function selectPhone(p) { selectedPhone = p; renderAccounts(); syncPreview(); }
-    function onAccountChange() { selectedPhone = document.getElementById('acctSelect').value; renderAccounts(); syncPreview(); }
+    function selectPhone(p) { selectedPhone = p; renderAccounts(); renderGroupMatrix(); syncPreview(); }
+    function onAccountChange() { selectedPhone = document.getElementById('acctSelect').value; renderAccounts(); renderGroupMatrix(); syncPreview(); }
 
-    function renderGroups() {
-      const sel = document.getElementById('gcSelect');
-      if (!groups.length) { sel.innerHTML = '<option value="">Sync groups first</option>'; return; }
-      sel.innerHTML = groups.map((g) => `<option value="${g.jid}">${g.subject} (+${g.ownerPhone})</option>`).join('');
+    function getAccountPhones() {
+      const set = new Set(accounts.map((a) => String(a.phone)));
+      groups.forEach((g) => { if (g.ownerPhone) set.add(String(g.ownerPhone)); });
+      return Array.from(set);
+    }
+
+    function ensureGcState(phone) {
+      if (!perAccountGcState[phone]) {
+        const firstGroup = groups.find((g) => String(g.ownerPhone) === String(phone));
+        perAccountGcState[phone] = { groupJid: firstGroup ? firstGroup.jid : '', delay: 5 };
+      }
+      return perAccountGcState[phone];
+    }
+
+    function renderGroupMatrix() {
+      const filterEl = document.getElementById('gcOwnerFilter');
+      const stackEl = document.getElementById('gcAccountCards');
+      if (!filterEl || !stackEl) return;
+
+      const phones = getAccountPhones();
+      if (!phones.length) {
+        filterEl.innerHTML = '';
+        stackEl.innerHTML = '<div class="gc-acct-card"><div style="color:var(--muted);font-size:0.82rem;">No paired numbers or synced groups yet. Pair a number and click Sync on its card.</div></div>';
+        return;
+      }
+
+      if (gcFilterPhone !== 'ALL' && !phones.includes(gcFilterPhone)) gcFilterPhone = 'ALL';
+
+      filterEl.innerHTML = [
+        `<button class="filter-pill ${gcFilterPhone === 'ALL' ? 'active' : ''}" onclick="setGcFilter('ALL')">All Numbers (${phones.length})</button>`,
+        ...phones.map((p) => {
+          const count = groups.filter((g) => String(g.ownerPhone) === String(p)).length;
+          return `<button class="filter-pill ${gcFilterPhone === p ? 'active' : ''}" onclick="setGcFilter('${p}')">+${p} (${count})</button>`;
+        })
+      ].join('');
+
+      const visiblePhones = gcFilterPhone === 'ALL' ? phones : phones.filter((p) => p === gcFilterPhone);
+
+      stackEl.innerHTML = visiblePhones.map((phone) => {
+        const acct = accounts.find((a) => String(a.phone) === String(phone)) || { status: 'paired', lineCount: 0, activeGc: 0 };
+        const ownerGroups = groups.filter((g) => String(g.ownerPhone) === String(phone));
+        const st = ensureGcState(phone);
+        if (!ownerGroups.some((g) => g.jid === st.groupJid)) {
+          st.groupJid = ownerGroups[0] ? ownerGroups[0].jid : '';
+        }
+        const isBound = String(phone) === String(selectedPhone);
+
+        const optionsHtml = ownerGroups.length
+          ? ownerGroups.map((g) => `<option value="${g.jid}" ${g.jid === st.groupJid ? 'selected' : ''}>${escapeHtml(g.subject || g.jid)}</option>`).join('')
+          : '<option value="">No groups synced for this number</option>';
+
+        const listHtml = ownerGroups.length
+          ? ownerGroups.map((g) => `
+              <div class="gc-item">
+                <div style="min-width:0;">
+                  <div class="gc-item-title">${escapeHtml(g.subject || 'Untitled Group')}</div>
+                  <div class="gc-item-jid">${escapeHtml(g.jid)}</div>
+                </div>
+                <button class="btn btn-ghost" style="padding:5px 9px;" onclick="pickGroupForAccount('${phone}', '${g.jid}')">Select</button>
+              </div>
+            `).join('')
+          : '<div class="gc-item"><div class="gc-item-jid">Click Sync to load groups for +' + phone + '</div></div>';
+
+        return `
+          <div class="gc-acct-card ${isBound ? 'bound' : ''}">
+            <div class="gc-acct-head">
+              <div>
+                <div style="font-weight:800;font-size:0.92rem;">+${phone} ${isBound ? '<span class="chip ok" style="margin-left:6px;">Bound</span>' : ''}</div>
+                <div style="font-size:0.72rem;color:var(--muted);">${acct.status} • Groups: ${ownerGroups.length} • Active GC: ${acct.activeGc || 0} • Lines: ${acct.lineCount || 0}</div>
+              </div>
+              <div class="actions">
+                <button class="btn btn-ghost" style="padding:6px 10px;" onclick="syncGroupsFor('${phone}')">Sync</button>
+                <button class="btn btn-ghost" style="padding:6px 10px;" onclick="selectPhone('${phone}')">Bind</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label>Group (+${phone})</label>
+                <select id="gcSel_${phone}" onchange="onCardGroupChange('${phone}', this.value)">${optionsHtml}</select>
+              </div>
+              <div class="field">
+                <label>Delay (sec)</label>
+                <div class="row">
+                  <input id="gcDelay_${phone}" type="number" min="1" value="${st.delay}" onchange="onCardDelayChange('${phone}', this.value)" />
+                  <button class="btn btn-ghost" onclick="updateGcDelayFor('${phone}')">Delay</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="actions" style="margin-top:4px;">
+              <button class="btn btn-go" style="flex:1;" onclick="startGcFor('${phone}')">Start +${phone}</button>
+              <button class="btn btn-kill" onclick="stopGcFor('${phone}')">Stop</button>
+            </div>
+
+            <div class="gc-list">${listHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function setGcFilter(p) { gcFilterPhone = p; renderGroupMatrix(); }
+    function onCardGroupChange(phone, jid) { ensureGcState(phone).groupJid = jid; selectedPhone = phone; renderAccounts(); syncPreview(); }
+    function onCardDelayChange(phone, val) { ensureGcState(phone).delay = Math.max(1, Number(val || 5)); }
+    function pickGroupForAccount(phone, jid) {
+      ensureGcState(phone).groupJid = jid;
+      selectedPhone = phone;
+      renderAccounts();
+      renderGroupMatrix();
+      syncPreview();
+      toast(`Selected group for +${phone}`, 'ok');
     }
 
     async function auth(mode) {
@@ -512,7 +640,7 @@
       socket = io({ auth: { token } });
       socket.on('connect_error', logoutUser);
       socket.on('premium_status', ({ premium }) => { isPro = Boolean(premium); applyTheme(); });
-      socket.on('groups_update', (g) => { groups = Array.isArray(g) ? g : []; renderGroups(); });
+      socket.on('groups_update', (g) => { groups = Array.isArray(g) ? g : []; renderGroupMatrix(); });
       socket.on('pairing_code', ({ phone, code }) => { const b = document.getElementById('pairBox'); b.textContent = `+${phone}: ${code}`; b.classList.add('show'); toast('Pair code ready', 'ok'); });
       socket.on('log', ({ type, msg }) => {
         const el = document.getElementById('console');
@@ -529,13 +657,17 @@
         document.getElementById('onChip').textContent = `Online ${on}`;
         document.getElementById('linesChip').textContent = `Lines ${st.lineCount || 0}`;
         document.getElementById('countChip').textContent = `Count ${st.msgCounter || 0}`;
-        renderAccounts(); syncPreview();
+        renderAccounts(); renderGroupMatrix(); syncPreview();
       });
     }
 
     function pairBot() { socket.emit('pair_bot', { phone: document.getElementById('pairPhone').value.trim() }); }
     function unlinkBot() { socket.emit('logout_bot', { phone: selectedPhone || document.getElementById('pairPhone').value.trim() }); }
-    function syncGroups() { socket.emit('refresh_groups', { senderPhone: selectedPhone }); toast('Syncing groups...', 'warn'); }
+    function syncGroupsFor(phone) {
+      const target = phone || selectedPhone;
+      socket.emit('refresh_groups', { senderPhone: target });
+      toast(`Syncing groups for +${target}...`, 'warn');
+    }
 
     function loadTxtFile(e) {
       const f = e.target.files?.[0]; if (!f) return;
@@ -559,23 +691,49 @@
         reset
       });
     }
-    function updateGcDelay() { socket.emit('update_gc_delay', { senderPhone: selectedPhone, groupJid: document.getElementById('gcSelect').value, delayMs: document.getElementById('gcDelay').value }); }
-    function startGc() {
-      const key = selectedPhone || '_default';
+
+    function updateGcDelayFor(phone) {
+      const st = ensureGcState(phone);
+      const inputEl = document.getElementById(`gcDelay_${phone}`);
+      const delayMs = inputEl ? inputEl.value : st.delay;
+      socket.emit('update_gc_delay', { senderPhone: phone, groupJid: st.groupJid, delayMs });
+      toast(`Delay updated for +${phone}`, 'ok');
+    }
+
+    function startGcFor(phone) {
+      selectedPhone = phone;
+      renderAccounts();
+      const st = ensureGcState(phone);
+      const selEl = document.getElementById(`gcSel_${phone}`);
+      const delayEl = document.getElementById(`gcDelay_${phone}`);
+      const groupJid = selEl ? selEl.value : st.groupJid;
+      const delayMs = delayEl ? delayEl.value : st.delay;
+      st.groupJid = groupJid;
+      st.delay = Math.max(1, Number(delayMs || 5));
+
+      const key = phone || '_default';
       socket.emit('start_gc_loop', {
-        senderPhone: selectedPhone,
-        groupJid: document.getElementById('gcSelect').value,
+        senderPhone: phone,
+        groupJid,
         tagNumbers: isPro ? document.getElementById('gcTags').value.trim() : '',
         topNameEnabled: document.getElementById('gcNameOn').checked,
         bottomNameEnabled: document.getElementById('gcNameOn').checked,
         topName: document.getElementById('gcTop').value.trim(),
         bottomName: document.getElementById('gcBottom').value.trim(),
-        delayMs: document.getElementById('gcDelay').value,
+        delayMs,
         lines: accountLinesMap[key] || []
       });
-      toast(`Started GC on +${selectedPhone}`, 'ok');
+      toast(`Started GC on +${phone}`, 'ok');
     }
-    function stopGc() { socket.emit('stop_gc_loop', { senderPhone: selectedPhone, groupJid: document.getElementById('gcSelect').value }); }
+
+    function stopGcFor(phone) {
+      const st = ensureGcState(phone);
+      const selEl = document.getElementById(`gcSel_${phone}`);
+      const groupJid = selEl ? selEl.value : st.groupJid;
+      socket.emit('stop_gc_loop', { senderPhone: phone, groupJid });
+      toast(`Stopped GC on +${phone}`, 'warn');
+    }
+
     function updateDmDelay() { socket.emit('update_dm_delay', { senderPhone: selectedPhone, delayMs: document.getElementById('dmDelay').value }); }
     function startDm() {
       const key = selectedPhone || '_default';
@@ -598,6 +756,7 @@
     }
 
     syncPreview();
+    renderGroupMatrix();
     if (token) connectSocket();
   </script>
 </body>
